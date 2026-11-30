@@ -25,6 +25,7 @@ public class TicketEmail {
     private String recipient;
     private String pnr;
     private String seatCodes;
+    private String messageBody;
 
     @Enumerated(EnumType.STRING)
     private Status status;
@@ -32,13 +33,18 @@ public class TicketEmail {
     private int attempts;
     private Instant nextAttemptAt;
 
-    public TicketEmail(Long orderId, String recipient, String pnr, String seatCodes, Instant now) {
+    public TicketEmail(Long orderId, String recipient, String pnr, String seatCodes, String messageBody, Instant now) {
         this.orderId = orderId;
         this.recipient = recipient;
         this.pnr = pnr;
         this.seatCodes = seatCodes;
+        this.messageBody = messageBody;
         this.status = Status.PENDING;
         this.nextAttemptAt = now;
+    }
+
+    public String body() {
+        return messageBody != null ? messageBody : "Đã thanh toán đơn " + pnr + ". Ghế " + seatCodes + ".";
     }
 
     public void sent() {

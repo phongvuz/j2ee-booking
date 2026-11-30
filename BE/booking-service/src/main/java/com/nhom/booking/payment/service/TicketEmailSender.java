@@ -61,7 +61,7 @@ public class TicketEmailSender {
         message.setFrom(from);
         message.setTo(email.getRecipient());
         message.setSubject("Xác nhận vé " + email.getPnr());
-        message.setText("Đã thanh toán đơn " + email.getPnr() + ". Ghế: " + email.getSeatCodes() + ".");
+        message.setText(email.body());
 
         // ponytail: SMTP có thể nhận thư trước khi tiến trình ghi SENT. Dùng nhà cung cấp có khóa chống gửi lặp nếu cần.
         try {

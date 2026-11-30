@@ -4,8 +4,8 @@
 
 1. Đăng ký merchant thử nghiệm để lấy `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`.
    Dùng thông tin thẻ thử trong tài liệu Sandbox. [Tài liệu VNPay](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html)
-2. Tạo `BE/.env` từ `BE/.env.example` nếu chưa có. Điền hai biến trên và đặt
-   `VNPAY_RETURN_URL` thành URL trang `/success` của frontend.
+2. Tạo `BE/.env` từ `BE/.env.example` nếu chưa có. Điền hai biến trên, dùng URL thanh toán
+   trong email VNPay cho `VNPAY_PAYMENT_URL` và đặt `VNPAY_RETURN_URL` thành URL trang `/success` của frontend.
    Booking chấp nhận `http://localhost:3000/success` khi chạy cục bộ.
    Nếu merchant yêu cầu HTTPS, dùng địa chỉ HTTPS của frontend.
 3. Đăng ký IPN HTTPS công khai trỏ đến `GET /api/v1/payments/vnpay/ipn` của Booking.
@@ -36,6 +36,8 @@ Spring tạo các bean controller, service và repository. Lombok sinh construct
 | `BOOKING_SMTP_HOST`, `BOOKING_SMTP_PORT` | Máy chủ SMTP và cổng, mặc định cổng `587` |
 | `BOOKING_SMTP_USERNAME`, `BOOKING_SMTP_PASSWORD` | Tài khoản SMTP |
 | `BOOKING_SMTP_AUTH`, `BOOKING_SMTP_STARTTLS` | Mặc định `true` |
+
+Khi chạy bằng Docker Compose, điền các biến gửi thư trong `BE/.env` rồi tải lại container `booking`. Với Gmail, dùng `smtp.gmail.com` ở cổng `587`, địa chỉ Gmail làm `BOOKING_SMTP_USERNAME` và `BOOKING_MAIL_FROM`, mật khẩu ứng dụng làm `BOOKING_SMTP_PASSWORD`. Bật `BOOKING_MAIL_ENABLED=true` khi đã điền xong.
 
 ## Chương 2. RESTful API
 

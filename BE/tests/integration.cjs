@@ -8,6 +8,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const { createHmac, generateKeyPairSync, randomUUID, createPublicKey } = require('node:crypto');
 const { createServer } = require('node:http');
 const { createServer: createTcpServer } = require('node:net');
+const { createInterface } = require('node:readline');
 const { mkdirSync, openSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { token } = require('./local-auth.cjs');
@@ -21,6 +22,7 @@ const children = [];
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 let pgStarted = false;
 let auth;
+let smtp;
 let checks = 0;
 
 function javaHome() {
@@ -123,11 +125,38 @@ async function main() {
     return service === 'employees' && Object.hasOwn(data, 'data') ? data.data : data;
   }
   const vnpaySecret = 'test-only-vnpay-secret';
+  const deliveredMail = [];
+  // SMTP cục bộ chỉ giữ thư trong bộ nhớ của bài test.
+  smtp = createTcpServer(socket => {
+    let message;
+    socket.write('220 localhost SMTP test\r\n');
+    createInterface({ input: socket }).on('line', line => {
+      if (message) {
+        if (line === '.') {
+          deliveredMail.push(message.join('\n'));
+          message = undefined;
+          socket.write('250 OK\r\n');
+        } else {
+          message.push(line);
+        }
+      } else if (line === 'DATA') {
+        message = [];
+        socket.write('354 End with a dot\r\n');
+      } else if (line === 'QUIT') {
+        socket.end('221 Bye\r\n');
+      } else {
+        socket.write('250 OK\r\n');
+      }
+    });
+  });
+  await new Promise(done => smtp.listen(0, '127.0.0.1', done));
   await start('booking-service', 'booking', {
     VNPAY_TMN_CODE: 'TESTSHOP',
     VNPAY_HASH_SECRET: vnpaySecret,
     VNPAY_RETURN_URL: 'http://localhost:3000/success',
-    BOOKING_MAIL_ENABLED: 'false',
+    BOOKING_MAIL_ENABLED: 'true', BOOKING_MAIL_FROM: 'booking@example.test',
+    BOOKING_SMTP_HOST: '127.0.0.1', BOOKING_SMTP_PORT: String(smtp.address().port),
+    BOOKING_SMTP_AUTH: 'false', BOOKING_SMTP_STARTTLS: 'false', APP_MAIL_POLL_MS: '100',
   });
   await start('TripService', 'trips');
   await start('employee-service', 'employees', { DASHBOARD_ORDERS_STATS_URL: `${base('booking')}/api/v1/orders/stats`, DASHBOARD_BUSES_STATS_URL: `${base('trips')}/api/buses/stats` });
@@ -300,8 +329,9 @@ async function main() {
     pnr: pending.pnrCode, phone: orderBody.customerPhone,
   }, 201, '');
   const paymentUrl = new URL(checkout.data.paymentUrl);
-  assert.equal(paymentUrl.origin, 'https://sandbox.vnpayment.vn');
+  assert.equal(paymentUrl.origin + paymentUrl.pathname, 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html');
   assert.equal(paymentUrl.searchParams.get('vnp_Amount'), '30000000');
+  assert.equal(paymentUrl.searchParams.get('vnp_OrderInfo'), `Thanh toan don ${pending.pnrCode.replace('-', '')}`);
   assert.equal(paymentUrl.searchParams.get('vnp_ReturnUrl'), 'http://localhost:3000/success');
   assert.equal(paymentUrl.searchParams.get('vnp_TxnRef'), checkout.data.reference);
   const checkoutHash = paymentUrl.searchParams.get('vnp_SecureHash');
@@ -329,6 +359,7 @@ async function main() {
   assert.equal(await readStatus(signedCallback({ vnp_ResponseCode: '24', vnp_TransactionStatus: '02' })), 'FAILED');
   assert.equal(await readStatus(signed), 'PENDING');
   assert.equal((await request('booking', 'GET', `/api/v1/orders/${pending.id}`)).status, 'PENDING');
+  assert.equal(await sql(`SELECT count(*) FROM ticket_emails WHERE order_id = ${pending.id}`), '0');
   assert.equal(await sendIpn(signed), '00');
   assert.equal(await sendIpn(signed), '02');
   assert.equal(await readStatus(signed), 'PAID');
@@ -336,7 +367,14 @@ async function main() {
   const extraPayment = signedCallback({ vnp_TransactionNo: '987654322' });
   assert.equal(await sendIpn(extraPayment), '00');
   assert.equal(await readStatus(extraPayment), 'REVIEW');
-  assert.equal(await sql(`SELECT count(*) FROM ticket_emails WHERE order_id = ${pending.id}`), '1');
+  const emailStatus = () => sql(`SELECT status FROM ticket_emails WHERE order_id = ${pending.id}`);
+  for (let retries = 0; retries < 50 && await emailStatus() !== 'SENT'; retries++) await sleep(100);
+  assert.equal(await emailStatus(), 'SENT');
+  const ticketMails = deliveredMail.filter(message => message.includes('To: sandbox@example.test'));
+  assert.equal(ticketMails.length, 1);
+  for (const part of [pending.pnrCode, 'SGN', 'DLT', '14:00', ...orderBody.seats, '300.000 VND']) {
+    assert.ok(ticketMails[0].includes(part), `Missing ticket detail in email: ${part}`);
+  }
 
   await run('node', [join(__dirname, '../employee-service/tests/dashboard-api-smoke.cjs')], {
     env: { ...env, EMPLOYEE_TEST_ADMIN_TOKEN: admin, EMPLOYEE_TEST_STAFF_TOKEN: jwt('STAFF'), EMPLOYEE_TEST_CLIENT_TOKEN: jwt('CLIENT') },
@@ -355,6 +393,7 @@ main().catch(error => { console.error(error); process.exitCode = 1; }).finally(a
     }
   }
   if (auth) await new Promise(done => auth.close(done));
+  if (smtp) await new Promise(done => smtp.close(done));
   if (pgStarted) await run(pg('pg_ctl'), ['-D', join(work, 'postgres'), '-m', 'fast', '-w', 'stop']);
   console.log('Stopped test services and PostgreSQL.');
 });

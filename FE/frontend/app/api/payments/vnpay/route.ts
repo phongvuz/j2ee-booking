@@ -2,6 +2,8 @@ import { z } from "zod";
 import { isSameOriginRequest } from "@/lib/request-origin";
 import { requestBookingPayment } from "@/lib/vnpay-server";
 
+const sandboxOrigins = new Set(["https://sandbox.vnpaytest.vn", "https://sandbox.vnpayment.vn"]);
+
 const checkoutInput = z.object({
   pnr: z.string().trim().min(1).max(30),
   phone: z.string().trim().regex(/^(0|\+84)\d{9}$/),
@@ -35,7 +37,7 @@ export async function POST(request: Request) {
 
     // Trình duyệt chỉ được rời trang tới đúng cổng VNPay Sandbox.
     const paymentUrl = new URL(result.data.paymentUrl);
-    if (response.status !== 201 || paymentUrl.origin !== "https://sandbox.vnpayment.vn"
+    if (response.status !== 201 || !sandboxOrigins.has(paymentUrl.origin)
         || paymentUrl.pathname !== "/paymentv2/vpcpay.html" || paymentUrl.username || paymentUrl.password) {
       throw new Error("Booking trả URL thanh toán không hợp lệ.");
     }

@@ -51,7 +51,16 @@ services:
       DB_PASSWORD_LOCAL: ${POSTGRES_PASSWORD:-booking_local}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
       VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:3000/success}
+      BOOKING_MAIL_ENABLED: ${BOOKING_MAIL_ENABLED:-false}
+      BOOKING_MAIL_FROM: ${BOOKING_MAIL_FROM:-}
+      BOOKING_SMTP_HOST: ${BOOKING_SMTP_HOST:-}
+      BOOKING_SMTP_PORT: ${BOOKING_SMTP_PORT:-587}
+      BOOKING_SMTP_USERNAME: ${BOOKING_SMTP_USERNAME:-}
+      BOOKING_SMTP_PASSWORD: ${BOOKING_SMTP_PASSWORD:-}
+      BOOKING_SMTP_AUTH: ${BOOKING_SMTP_AUTH:-true}
+      BOOKING_SMTP_STARTTLS: ${BOOKING_SMTP_STARTTLS:-true}
     ports: ["127.0.0.1:${BOOKING_PORT:-8081}:8081"]
     depends_on:
       postgres: {condition: service_healthy}

@@ -27,7 +27,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class VnpayGateway {
 
-    private static final String SANDBOX_URL = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
     static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("uuuuMMddHHmmss").withResolverStyle(ResolverStyle.STRICT);
 
     private final VnpayProperties config;
@@ -35,6 +34,16 @@ public class VnpayGateway {
 
     public String checkoutUrl(VnpayAttempt attempt, String pnr, String ipAddress, Instant now) {
         requireConfiguration();
+        URI paymentUrl = config.paymentUrl();
+        if (!validWebUrl(paymentUrl) || !"https".equalsIgnoreCase(paymentUrl.getScheme())
+                || paymentUrl.getRawQuery() != null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "URL thanh toán VNPay Sandbox không hợp lệ.");
+        }
+        URI returnUrl = config.returnUrl();
+        if (paymentUrl.getHost().equalsIgnoreCase(returnUrl.getHost())) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "VNPAY_RETURN_URL phải trỏ tới trang kết quả của website đặt vé.");
+        }
         var fields = Map.ofEntries(
                 Map.entry("vnp_Version", "2.1.0"),
                 Map.entry("vnp_Command", "pay"),
@@ -45,12 +54,12 @@ public class VnpayGateway {
                 Map.entry("vnp_ExpireDate", DATE_FORMAT.format(attempt.getExpiresAt().atZone(clock.getZone()))),
                 Map.entry("vnp_IpAddr", ipAddress),
                 Map.entry("vnp_Locale", "vn"),
-                Map.entry("vnp_OrderInfo", "Thanh toan don " + pnr),
+                Map.entry("vnp_OrderInfo", "Thanh toan don " + pnr.replaceAll("[^A-Za-z0-9]", "")),
                 Map.entry("vnp_OrderType", "other"),
-                Map.entry("vnp_ReturnUrl", config.returnUrl().toASCIIString()),
+                Map.entry("vnp_ReturnUrl", returnUrl.toASCIIString()),
                 Map.entry("vnp_TxnRef", attempt.getReference()));
         String query = encodeFields(fields);
-        return SANDBOX_URL + "?" + query + "&vnp_SecureHash=" + HexFormat.of().formatHex(sign(query));
+        return paymentUrl.toASCIIString() + "?" + query + "&vnp_SecureHash=" + HexFormat.of().formatHex(sign(query));
     }
 
     /** Trả các trường đã được xác thực, hoặc map rỗng nếu chữ ký hay mã merchant sai. */
@@ -76,12 +85,12 @@ public class VnpayGateway {
     private void requireConfiguration() {
         if (config.tmnCode() == null || config.tmnCode().isBlank()
                 || config.hashSecret() == null || config.hashSecret().isBlank()
-                || !validReturnUrl(config.returnUrl())) {
+                || !validWebUrl(config.returnUrl())) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình VNPay Sandbox.");
         }
     }
 
-    private boolean validReturnUrl(URI url) {
+    private boolean validWebUrl(URI url) {
         if (url == null || url.getHost() == null || url.getUserInfo() != null || url.getFragment() != null) return false;
         if ("https".equalsIgnoreCase(url.getScheme())) return true;
         // Return URL do trình duyệt mở. Chỉ cho phép HTTP loopback khi chạy Sandbox cục bộ.
