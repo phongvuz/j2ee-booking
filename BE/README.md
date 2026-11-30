@@ -2,7 +2,7 @@
 
 Java 21+, Maven 3.9+, PostgreSQL 17+; bộ kiểm thử tích hợp cần Node.js 20+.
 Bốn ứng dụng dùng chung một database PostgreSQL để giao dịch đặt vé và khóa phân công
-cùng nhìn thấy một dòng dữ liệu. Migration V1–V6 nằm tập trung tại Booking; Auth và Booking chạy chung lịch sử Flyway.
+cùng nhìn thấy một dòng dữ liệu. Migration tập trung tại Booking; Auth và Booking cùng đọc lịch sử V1–V11.
 
 ## Chạy cả hệ thống bằng Compose
 
@@ -10,7 +10,7 @@ Từ thư mục `BE`:
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-# Điền AUTH_ADMIN_USERNAME/PASSWORD/EMAIL trong .env, rồi chạy:
+# Điền AUTH_ADMIN_USERNAME/PASSWORD/EMAIL trong .env trước khi chạy.
 docker compose --env-file .env -f compose.yaml up --build -d
 docker compose -f compose.yaml ps
 $login = Invoke-RestMethod http://localhost:8090/api/auth/login -Method Post -ContentType 'application/json' -Body '{"username":"<admin>","password":"<mat-khau>"}'
@@ -18,10 +18,10 @@ $token = $login.accessToken
 Invoke-RestMethod http://localhost:8082/dashboard/stats -Headers @{Authorization="Bearer $token"}
 ```
 
-Compose chờ PostgreSQL, Auth chạy migration/phát JWKS rồi mới khởi động Booking,
-Trips và Employees. AuthService thật thay cho local-auth thử nghiệm. Đăng nhập mật khẩu
-hoạt động độc lập; bật Google bằng các biến môi trường trong [AuthService README](AuthService/README.md).
-Giữ volume database và auth_keys khi nâng cấp. Không có mật khẩu ADMIN mặc định.
+Compose chờ PostgreSQL, Auth chạy migration/phát JWKS rồi Booking, Trips và Employees
+khởi động. AuthService thật thay bộ local-auth; không có mật khẩu ADMIN mặc định.
+Giữ volume database và auth_keys khi nâng cấp. Cấu hình Google, JWT và API đăng nhập:
+[AuthService README](AuthService/README.md).
 
 | Dịch vụ | Máy cá nhân | URL trong mạng Compose |
 | --- | --- | --- |
@@ -45,6 +45,8 @@ $env:DB_PASSWORD = '<mat-khau>'
 $env:SPRING_DATASOURCE_URL = $env:DB_URL
 $env:DB_USERNAME_LOCAL = $env:DB_USERNAME
 $env:DB_PASSWORD_LOCAL = $env:DB_PASSWORD
+$env:BOOKING_JWT_ISSUER = '<issuer>'
+$env:BOOKING_JWT_JWKS_URI = '<JWKS URL>'
 $env:TRIP_JWT_ISSUER = '<issuer>'
 $env:TRIP_JWT_JWKS_URI = '<JWKS URL>'
 $env:EMPLOYEE_JWT_ISSUER = $env:TRIP_JWT_ISSUER
@@ -53,24 +55,23 @@ $env:DASHBOARD_ORDERS_STATS_URL = 'http://localhost:8081/api/v1/orders/stats'
 $env:DASHBOARD_BUSES_STATS_URL = 'http://localhost:8080/api/buses/stats'
 ```
 
-Chạy AuthService theo README của nó; đặt issuer `http://localhost:8090` và JWKS URI
-`http://localhost:8090/.well-known/jwks.json` cho các service. Mở các terminal đã nhận
-biến môi trường, chạy `mvn spring-boot:run` tại AuthService, booking-service, TripService,
-employee-service. Cổng mặc định lần lượt là 8090, 8081, 8080, 8082.
-Booking cũng nhận `JWT_ISSUER`/`JWT_JWKS_URI` nếu muốn cấu hình độc lập.
-Không trộn database MySQL của FE với database PostgreSQL này.
+Mở bốn terminal đã nhận các biến trên. Cấu hình tài khoản bootstrap theo
+[AuthService README](AuthService/README.md), rồi chạy `mvn spring-boot:run` tại
+`AuthService` trước. Khi Auth sẵn sàng, chạy lần lượt `booking-service`, `TripService`,
+`employee-service`. Chỉ đặt `SERVER_PORT=8081` trong terminal Booking.
+Auth, Trip và Employee dùng cổng mặc định 8090, 8080 và 8082.
 
 ## Xác thực giữa các dịch vụ
 
-JWT RS256 phải có `iss`, `sub`, `exp`, `aud` và `role` ADMIN/CLIENT; các endpoint quản trị yêu cầu ADMIN. Mỗi API kiểm audience
+JWT RS256 phải có `iss`, `sub`, `exp`, `aud` và `role` phù hợp quyền gọi API. Mỗi API kiểm audience
 của chính nó: `trip-service`, `employee-service`, `booking-service`.
 Dashboard chuyển tiếp JWT ADMIN đang gọi nó sang hai nguồn HTTP; vì vậy token cho
 Dashboard cần cả ba audience. Token chỉ có audience Employees vẫn vào được Employees
 nhưng Dashboard trả 503 khi nguồn từ chối token. Không tắt kiểm audience để ghép dịch vụ.
 
-Khách dùng JWT CLIENT gọi `/api/v1/customer/orders`; Booking lấy userId từ JWT và
-kiểm chủ đơn khi xem/hủy. `/api/v1/orders` là API quản trị. Tìm chuyến công khai,
-ghế đã đặt, tra cứu PNR + điện thoại và health vẫn giữ quyền công khai.
+API tìm chuyến, ghế đã đặt, tra cứu PNR + điện thoại và tạo đơn vãng lai mở công khai.
+Booking phân quyền CLIENT, STAFF, ADMIN bằng JWT. Các API chuyến/xe quản trị, nhân sự
+và Dashboard yêu cầu ADMIN. Với CLIENT, claim sub là ID số của tài khoản.
 
 ## Kiểm thử tích hợp
 
@@ -81,8 +82,8 @@ node BE/tests/integration.cjs
 ```
 
 Lệnh `node` trên chạy từ **gốc repo**. Nó tạo PostgreSQL mới trong
-`.local-integration/<thoi-diem>/`, dùng cổng trống, build/test bốn service, khởi động
-các JAR thật và đăng nhập qua AuthService thật; OIDC provider thử nghiệm kiểm toàn bộ callback Google. Không dùng database ứng dụng.
+`.local-integration/<thoi-diem>/`, dùng cổng trống, build/test ba service, khởi động
+các JAR thật và ký JWT thử bằng khóa RSA mới. Không dùng database ứng dụng.
 Khi kết thúc, script dừng các service và PostgreSQL; giữ log/database thử để đối chiếu.
 `--no-build` dùng JAR đã build khi chỉ cần chạy lại bộ HTTP.
 
@@ -90,6 +91,20 @@ Các ca kiểm tra gồm công khai/quản trị; giữ ghế; giá chốt khi �
 hoàn tiền; chồng lịch xe/tài xế; hai khoảng tiếp giáp; xuất bến sau xác nhận hoàn thành;
 mở bán đồng thời với nghỉ phép/đổi vai trò/bảo dưỡng; cận UTC của ngày Việt Nam;
 thống kê ngày/tháng, kỳ rỗng, nguồn lỗi/timeout/redirect/dữ liệu lỗi.
+
+## Tổ chức mã nguồn
+
+Java chia theo nghiệp vụ trong từng ứng dụng. Mỗi nghiệp vụ có các thư mục
+`controller`, `dto`, `entity`, `mapper`, `repository`, `service` khi có mã tương ứng.
+`common` chứa DTO/lỗi dùng chung và `config` chứa cấu hình ứng dụng.
+
+- TripService gồm `trip`, `bus`.
+- Booking gồm `order`, `payment`, `trip`.
+- Employee gồm `employee`, `dashboard`.
+
+V1–V6 giữ lịch sử Flyway của Booking. V7–V9 dành cho vòng đời chuyến, điều phối và
+thời điểm thu tiền cũ. Database từng chạy migration Trips đánh số V3–V5 từ nhánh
+cũ cần kế hoạch nâng cấp riêng trước khi chạy schema hợp nhất.
 
 ## Hướng dẫn đọc code
 
@@ -99,9 +114,24 @@ Các câu SQL ở `DispatchService` dùng khóa `FOR UPDATE` trên xe rồi nhâ
 khi kiểm lịch. Employee và Bus cũng khóa chính những dòng đó trước khi đổi trạng thái.
 Vì thế hai request chạy đồng thời không thể cùng chấp nhận một phân công không hợp lệ.
 
-- [Đăng nhập và phân quyền](AuthService/README.md)
 - [Chuyến và xe](TripService/README.md)
 - [Đơn vé và thống kê Orders](booking-service/README.md)
 - [Nhân sự và Dashboard](employee-service/README.md)
-- [Hợp đồng bàn giao FE và đối chiếu Prisma](docs/fe-handoff.md)
+- [Hợp đồng bàn giao FE](docs/fe-handoff.md)
 - [Bảng nghiệm thu B1–B6](docs/acceptance.md)
+
+## Auth và kiểm thử sau khi ghép main
+
+Đặt BOOKING_JWT_ISSUER/TRIP_JWT_ISSUER/EMPLOYEE_JWT_ISSUER là `http://localhost:8090`
+và JWKS URI là `http://localhost:8090/.well-known/jwks.json` khi chạy Maven. Khởi động
+AuthService trước ba service còn lại. ADMIN có cả quyền STAFF trên Booking; các route
+VNPay, SMTP, đơn vãng lai và quyền chủ đơn của main được giữ nguyên. URL khách cũ
+`/api/v1/customer/orders` vẫn hoạt động qua cùng nghiệp vụ Booking mới.
+
+`node BE/tests/integration.cjs` kiểm Booking/VNPay/SMTP/Trip/Employee.
+`node BE/tests/auth-integration.cjs` kiểm Auth/Google/JWT và URL khách với bốn service.
+Cả hai dùng PostgreSQL thử riêng; `--no-build` dùng JAR đã build.
+
+Auth dùng V11 để không trùng V6 dashboard của main. Database đã chạy V3–V6 từ nhánh
+Auth/Trip cũ cần đối chiếu lịch sử và schema trước khi nâng cấp; không reset/repair
+hay sửa checksum một cách tự động. Việc ghép Git này không sửa database đang dùng.

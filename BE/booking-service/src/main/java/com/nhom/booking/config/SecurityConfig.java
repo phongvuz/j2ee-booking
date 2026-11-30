@@ -1,8 +1,6 @@
 package com.nhom.booking.config;
 
 import jakarta.servlet.DispatcherType;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -10,10 +8,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -24,52 +23,75 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.util.StringUtils;
 
-/** BFF gọi API quản trị bằng JWT ADMIN; không đưa token dịch vụ xuống trình duyệt. */
 @Configuration(proxyBeanMethods = false)
+@EnableWebSecurity
 public class SecurityConfig {
+
+    private static final String ORDERS = "/api/v1/orders";
+
     @Bean
     SecurityFilterChain bookingSecurity(HttpSecurity http) throws Exception {
         var converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
             String role = jwt.getClaimAsString("role");
-            return List.of("ADMIN", "CLIENT").contains(role == null ? "" : role)
-                    ? List.of(new SimpleGrantedAuthority("ROLE_" + role)) : List.of();
+            if ("ADMIN".equals(role)) {
+                return List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ROLE_STAFF"));
+            }
+            if ("STAFF".equals(role)) {
+                return List.of(new SimpleGrantedAuthority("ROLE_STAFF"));
+            }
+            // Auth supplies the local users.id as sub for customers.
+            if ("CLIENT".equals(role) && jwt.getSubject().matches("[1-9][0-9]{0,18}")) {
+                try {
+                    Long.parseLong(jwt.getSubject());
+                    return List.of(new SimpleGrantedAuthority("ROLE_CLIENT"));
+                } catch (NumberFormatException ignored) {
+                    return List.of();
+                }
+            }
+            return List.of();
         });
-        return http.csrf(AbstractHttpConfigurer::disable).cors(Customizer.withDefaults())
+
+        return http
+                .cors(Customizer.withDefaults())
+                .csrf(AbstractHttpConfigurer::disable) // Identity is sent in Authorization, never in a cookie.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/orders/search", "/api/v1/trips/*/booked-seats").permitAll()
-                        .requestMatchers("/api/v1/customer/orders", "/api/v1/customer/orders/**").hasAnyRole("ADMIN", "CLIENT")
-                        .requestMatchers("/api/v1/orders", "/api/v1/orders/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/customer/orders", "/api/v1/customer/orders/**").hasRole("CLIENT")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/trips/*/booked-seats", ORDERS + "/search").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn",
+                                "/api/v1/payments/vnpay/return", "/api/v1/payments/vnpay/status").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay").permitAll()
+                        .requestMatchers(HttpMethod.POST, ORDERS).permitAll()
+                        .requestMatchers(HttpMethod.GET, ORDERS + "/mine").hasRole("CLIENT")
+                        .requestMatchers(HttpMethod.GET, ORDERS + "/stats").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, ORDERS).hasRole("STAFF")
+                        .requestMatchers(HttpMethod.GET, ORDERS + "/{id}").hasAnyRole("CLIENT", "STAFF")
+                        .requestMatchers(HttpMethod.DELETE, ORDERS + "/{id}").hasAnyRole("CLIENT", "STAFF")
+                        .requestMatchers(HttpMethod.PUT, ORDERS + "/{id}").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.POST, ORDERS + "/{id}/counter-payments").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.POST, ORDERS + "/counter").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.DELETE, ORDERS + "/{id}/tickets/{ticketId}").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.POST, ORDERS + "/{id}/tickets/{ticketId}/restore").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.PUT, ORDERS + "/{id}/tickets/{ticketId}/refunds/{cancellationId}").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/review").hasRole("STAFF")
                         .anyRequest().denyAll())
-                .oauth2ResourceServer(oauth -> oauth
-                        .authenticationEntryPoint((request, response, failure) -> {
-                            response.setHeader("WWW-Authenticate", "Bearer");
-                            writeProblem(response, 401, "Authentication required");
-                        })
-                        .accessDeniedHandler((request, response, failure) -> writeProblem(response, 403, "Admin access required"))
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(converter))).build();
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
+                .build();
     }
 
     @Bean
-    JwtDecoder bookingJwtDecoder(@Value("${booking.jwt.issuer}") String issuer,
-            @Value("${booking.jwt.jwks-uri}") String keys, @Value("${booking.jwt.audience}") String audience) {
-        var decoder = NimbusJwtDecoder.withJwkSetUri(keys).jwsAlgorithm(SignatureAlgorithm.RS256).build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
+    JwtDecoder bookingJwtDecoder(@Value("${app.jwt.issuer}") String issuer,
+                                 @Value("${app.jwt.jwks-uri}") String jwksUri,
+                                 @Value("${app.jwt.audience}") String audience) {
+        var decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri).jwsAlgorithm(SignatureAlgorithm.RS256).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer),
                 new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, values -> values != null && values.contains(audience)),
-                new JwtClaimValidator<String>(JwtClaimNames.SUB, StringUtils::hasText),
+                new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank() && sub.length() <= 255),
                 new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull)));
         return decoder;
-    }
-
-    private static void writeProblem(HttpServletResponse response, int status, String title) throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/problem+json");
-        response.getWriter().write("{\"type\":\"about:blank\",\"status\":" + status
-                + ",\"title\":\"" + title + "\",\"detail\":\"" + title + "\"}");
     }
 }

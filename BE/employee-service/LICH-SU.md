@@ -137,7 +137,7 @@ Dashboard là module chạy trong cùng ứng dụng Spring Boot với Employee 
 
 | Bên cung cấp | Hợp đồng đề xuất để tích hợp |
 | --- | --- |
-| **TV1 — Orders** | Đặt `DASHBOARD_ORDERS_STATS_URL` là URL endpoint, ví dụ `https://orders.example/orders/stats`. Dashboard gửi `GET` với hai timestamp UTC `fromInclusive` và `toExclusive`. Trả JSON `{ "revenueVnd": 600000, "ticketsSold": 2 }`. Doanh thu là tiền thực thu trừ tiền đã hoàn trong kỳ, tính theo thời điểm giao dịch. Vé bán đếm số ghế đã thanh toán trong kỳ, mỗi ghế một lần. Hai chỉ số loại giao dịch demo. Hoàn tiền được phản ánh ở doanh thu. |
+| **TV1 — Orders** | Đặt `DASHBOARD_ORDERS_STATS_URL` trỏ tới `/api/v1/orders/stats` của Booking Service. Dashboard gửi `GET` với hai timestamp UTC `fromInclusive` và `toExclusive`. JSON trả `revenueVnd`, `ticketsSold`, `received`, `refunded`, `amountDue`, `refundDue` và `recentOrders`. JWT ADMIN được chuyển tiếp cần audience của Booking Service. [Hợp đồng A5–A6](../booking-service/A5-A6.md) |
 | **TV2 — Buses** | Đặt `DASHBOARD_BUSES_STATS_URL` là URL endpoint, ví dụ `https://buses.example/buses/stats`. `GET` trả `{ "activeBuses": 3 }`. Chỉ số đếm xe có trạng thái `ACTIVE` tại lúc yêu cầu. |
 | **TV3 — Employees** | Đếm số hồ sơ theo trạng thái qua Spring Data JPA. `current` bằng `working + onLeave`. `resigned` là số hồ sơ đã nghỉ việc giữ lại để tra cứu lịch sử. |
 | **TV4 — Auth** | Nhóm cần thống nhất JWT `ADMIN` dùng khi gọi các API nguồn. Dashboard chuyển tiếp Bearer token đến hai URL nguồn cấu hình. Nếu các service kiểm tra `aud` riêng, token cần bao gồm các audience tương ứng. Dùng URL đã xác minh và HTTPS khi nguồn chạy ngoài môi trường local. |

@@ -22,9 +22,15 @@ public class TripSalesRepository {
     public List<Ticket> tickets(long tripId) {
         try {
             return db.sql("""
-                    SELECT status, original_seats, status = 'CANCELLED' AND refund_reference IS NULL
-                           AND (refund_amount IS NULL OR refund_amount > 0) AS needs_review
-                    FROM orders WHERE trip_id = ?
+                    SELECT o.status, o.original_seats, CASE WHEN EXISTS (
+                               SELECT 1 FROM order_seats s WHERE s.order_id = o.id
+                           ) THEN EXISTS (
+                               SELECT 1 FROM order_seats s JOIN ticket_cancellations c ON c.ticket_id = s.id
+                               WHERE s.order_id = o.id AND c.refund_amount > 0
+                                 AND c.refunded_at IS NULL AND c.restored_at IS NULL
+                           ) ELSE o.status = 'CANCELLED' AND o.refund_reference IS NULL
+                               AND (o.refund_amount IS NULL OR o.refund_amount > 0) END AS needs_review
+                    FROM orders o WHERE o.trip_id = ?
                     """).param(tripId).query((rs, row) -> new Ticket(rs.getString("status"),
                             rs.getString("original_seats"), rs.getBoolean("needs_review"))).list();
         } catch (DataAccessException failure) {
@@ -45,6 +51,7 @@ public class TripSalesRepository {
                 UPDATE orders SET refund_reference = ?, refund_confirmed_by = ?, refund_confirmed_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND trip_id = ? AND status = 'CANCELLED' AND refund_reference IS NULL
                   AND (refund_amount > 0 OR refund_amount IS NULL)
+                  AND NOT EXISTS (SELECT 1 FROM order_seats s WHERE s.order_id = orders.id)
                 """).params(reference, actor, orderId, tripId).update();
         if (updated == 0) {
             boolean alreadyConfirmed = db.sql("""

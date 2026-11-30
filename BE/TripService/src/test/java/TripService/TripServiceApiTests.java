@@ -545,8 +545,8 @@ class TripServiceApiTests {
                     ON CONFLICT(username) DO NOTHING
                     """).update();
             return db.sql("""
-                    INSERT INTO orders(pnr_code,customer_name,customer_phone,trip_id,user_id,total_price,status,original_seats,refund_amount)
-                    SELECT 'B2-TEST','Test','0900000000',?,id,300000,?,?,? FROM users WHERE username='b2-test'
+                    INSERT INTO orders(pnr_code,customer_name,customer_phone,trip_id,user_id,total_price,status,original_seats,refund_amount,expires_at)
+                    SELECT 'B2-TEST','Test','0900000000',?,id,300000,?,?,?,CURRENT_TIMESTAMP FROM users WHERE username='b2-test'
                     RETURNING id
                     """).params(trip, state, seats, refund).query(Long.class).single();
         }

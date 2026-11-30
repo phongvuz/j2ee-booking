@@ -23,6 +23,6 @@ export const offlineOrderSchema = z.object({
 
 export const onlineOrderSchema = offlineOrderSchema.omit({ status: true, paymentMethod: true }).extend({
   clientId: realtimeClientIdSchema.optional(),
-});
+}).strict();
 
 export type OfflineOrderFormValues = z.infer<typeof offlineOrderSchema>;

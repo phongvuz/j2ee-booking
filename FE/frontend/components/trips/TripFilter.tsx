@@ -25,9 +25,10 @@ interface TripListWithFilterProps {
   initialTrips: TripItem[];
   filters: PublicTripFilters;
   pagination: PaginationMeta;
+  emptyMessage?: string;
 }
 
-export default function TripListWithFilter({ initialTrips, filters, pagination }: TripListWithFilterProps) {
+export default function TripListWithFilter({ initialTrips, filters, pagination, emptyMessage }: TripListWithFilterProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const selectedTimes = filters.times;
@@ -211,9 +212,9 @@ export default function TripListWithFilter({ initialTrips, filters, pagination }
         ) : (
           <div className="bg-white rounded-lg shadow-sm p-8 text-center border border-gray-200">
             <p className="text-gray-500 text-lg">
-              {hasActiveFilters
+              {emptyMessage ?? (hasActiveFilters
                 ? "Không tìm thấy chuyến xe nào phù hợp với bộ lọc đã chọn."
-                : "Không tìm thấy chuyến xe nào phù hợp trong cơ sở dữ liệu."}
+                : "Không tìm thấy chuyến xe nào phù hợp trong cơ sở dữ liệu.")}
             </p>
             {hasActiveFilters && (
               <button

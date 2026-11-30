@@ -1,0 +1,41 @@
+@baseUrl = http://localhost:8081/api/v1
+@tripId = 1
+@pnr = REPLACE_WITH_PNR
+@staffToken = REPLACE_WITH_STAFF_TOKEN
+@orderId = 1
+
+### Tạo đơn, để POST VNPay bên dưới dùng email đã lưu
+POST {{baseUrl}}/orders
+Content-Type: application/json
+
+{
+  "tripId": {{tripId}},
+  "customerName": "Nguyễn Văn An",
+  "customerPhone": "0901234567",
+  "customerEmail": "an@example.test",
+  "seats": ["1B1"]
+}
+
+### Tạo URL VNPay Sandbox. Truyền email nếu đơn chưa lưu địa chỉ nhận
+POST {{baseUrl}}/payments/vnpay
+Content-Type: application/json
+
+{
+  "pnr": "{{pnr}}",
+  "phone": "+84901234567",
+  "email": "an@example.test"
+}
+
+### Tra cứu trạng thái sau khi quay về
+GET {{baseUrl}}/orders/search?pnr={{pnr}}&phone=0901234567
+
+### Nhân viên ghi nhận tiền mặt đã thu
+POST {{baseUrl}}/orders/{{orderId}}/counter-payments
+Content-Type: application/json
+Authorization: Bearer {{staffToken}}
+
+{"method":"CASH"}
+
+### Xem biên nhận cần đối soát
+GET {{baseUrl}}/payments/review
+Authorization: Bearer {{staffToken}}

@@ -1,62 +1,80 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { FiCheckCircle } from "react-icons/fi";
-import { prisma } from "@/lib/prisma";
-import { getPaymentStatus, getVietqrPaymentInfo } from "@/services/paymentService";
-import { isPaymentDemoEnabled } from "@/lib/vietqr";
-import type { VietqrPaymentInfo } from "@/types/payment";
-import PaymentPanel from "@/components/payments/PaymentPanel";
+import { requestBookingPayment } from "@/lib/vnpay-server";
 
-export const dynamic = "force-dynamic";
-export const metadata = { title: "Thông tin vé và thanh toán | Nhà xe Sài Gòn", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata = {
+  title: "Kết quả thanh toán VNPay | Nhà xe Sài Gòn",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
 
 export default async function SuccessPage({ searchParams }: {
-  searchParams: Promise<{ pnr?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
-  if (typeof params.pnr !== "string" || !params.pnr || params.pnr.length > 191) notFound();
-  // Chỉ đọc mã PNR từ URL. Giá, ghế và hành khách phải lấy từ database.
-  const bookings = await prisma.booking.findMany({ where: { pnr: params.pnr }, include: { trip: true, user: { select: { fullName: true } } } });
-  if (!bookings.length) notFound();
-  const first = bookings[0];
-  const state = await getPaymentStatus(params.pnr);
-  const now = new Date();
-
-  const pendingBookings = bookings.filter((booking) => booking.status === "PENDING");
-  const canPay = pendingBookings.length > 0 && pendingBookings.every(
-    (booking) =>
-      booking.status === "PENDING" &&
-      booking.trip.status === "OPEN" &&
-      booking.trip.time > now &&
-      (
-        booking.expiresAt === null ||
-        booking.expiresAt > now
-      ),
-  );
-  let paymentInfo: VietqrPaymentInfo | null = null;
-  let configurationError = "";
-  if (canPay) {
-    try { paymentInfo = await getVietqrPaymentInfo(params.pnr); }
-    catch { configurationError = "Chưa cấu hình đúng tài khoản nhận chuyển khoản. Vui lòng liên hệ nhà xe."; }
+  const parameters = new URLSearchParams();
+  for (const [name, value] of Object.entries(await searchParams)) {
+    if (!name.startsWith("vnp_") || value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) parameters.append(name, item);
   }
-  const total = bookings.reduce((sum, booking) => sum + booking.totalPrice, 0);
-  const departure = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(first.trip.time);
-  return <div className="min-h-screen bg-gray-100 px-4 py-12">
-    <div className="mx-auto max-w-2xl rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
-      <FiCheckCircle aria-hidden="true" className="mx-auto mb-4 text-5xl text-green-600" />
-      <h1 className="mb-3 text-center text-3xl font-bold text-gray-800">Thông tin đặt vé</h1>
-      <p className="mb-6 text-center text-gray-600">Lượt đặt chỗ của bạn đã được lưu vào hệ thống.</p>
-      <dl className="mb-6 space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-5 text-sm">
-        <div><dt className="text-gray-500">Mã đặt chỗ</dt><dd className="break-all font-bold text-blue-700">{params.pnr}</dd></div>
-        <div><dt className="text-gray-500">Hành khách</dt><dd className="font-semibold">{first.passengerName ?? first.user.fullName}</dd></div>
-        <div><dt className="text-gray-500">Chuyến xe</dt><dd className="font-semibold">#{first.tripId} · {first.trip.from} → {first.trip.to}</dd></div>
-        <div><dt className="text-gray-500">Khởi hành</dt><dd className="font-semibold">{departure}</dd></div>
-        <div><dt className="text-gray-500">Ghế đã đặt</dt><dd className="font-semibold">{bookings.map((b) => b.seatNumber).join(", ")}</dd></div>
-        <div><dt className="text-gray-500">Tổng tiền</dt><dd className="text-lg font-bold text-brand-primary">{total.toLocaleString("vi-VN")} đ</dd></div>
-      </dl>
-      <PaymentPanel key={`${state.status}:${state.bookingStatus}`} pnr={params.pnr} initial={state} paymentInfo={paymentInfo} canPay={canPay} demoEnabled={isPaymentDemoEnabled()} configurationError={configurationError} />
-      <p className="mb-6 text-sm text-gray-500">Vui lòng giữ riêng mã đặt chỗ và xuất trình khi ra bến xe.</p>
-      <Link href="/" className="block rounded-md bg-brand-primary px-6 py-3 text-center font-bold text-white hover:bg-brand-dark">Trở về trang chủ</Link>
-    </div>
+
+  let title = "Chưa có kết quả thanh toán";
+  let message = "Mở thanh toán bằng mã đặt chỗ và số điện thoại.";
+  let canCheckAgain = false;
+  let canOpenCheckout = true;
+
+  if (parameters.has("vnp_SecureHash") && parameters.toString().length < 8192) {
+    try {
+      const response = await requestBookingPayment("/status?" + parameters);
+      if (!response.ok) throw new Error("Booking chưa trả kết quả.");
+      const { data } = await response.json();
+      switch (data) {
+        case "PAID":
+          title = "Thanh toán đã được xác nhận";
+          message = "Backend đã nhận biên nhận từ VNPay và chốt vé.";
+          canOpenCheckout = false;
+          break;
+        case "PENDING":
+          title = "Đang chờ VNPay xác nhận";
+          message = "Có thể mất vài giây để hệ thống nhận thông báo. Kiểm tra lại trước khi thanh toán lần nữa.";
+          canCheckAgain = true;
+          canOpenCheckout = false;
+          break;
+        case "REVIEW":
+          title = "Giao dịch cần đối soát";
+          message = "Hệ thống đã ghi nhận giao dịch. Liên hệ nhà xe để kiểm tra trước khi thanh toán lại.";
+          canOpenCheckout = false;
+          break;
+        case "FAILED":
+          title = "Giao dịch chưa thành công";
+          message = "Có thể thử lại nếu đơn vé vẫn còn hạn thanh toán.";
+          break;
+        default:
+          title = "Kết quả VNPay không hợp lệ";
+          message = "Hãy mở lại kết quả từ trang VNPay.";
+      }
+    } catch {
+      title = "Chưa kiểm tra được kết quả";
+      message = "Vui lòng kiểm tra lại sau.";
+      canCheckAgain = true;
+      canOpenCheckout = false;
+    }
+  }
+
+  return <div className="mx-auto w-full max-w-lg px-4 py-12">
+    <section className="rounded-2xl border border-brand-border bg-white p-6">
+      <h1 className="text-2xl font-bold">{title}</h1>
+      <p className="mt-2 text-slate-600">{message}</p>
+      {canCheckAgain && <form action="/success" method="get" className="mt-5">
+        {Array.from(parameters, ([name, value], index) =>
+          <input key={index} type="hidden" name={name} value={value} />,
+        )}
+        <button type="submit" className="rounded-lg bg-brand-primary px-4 py-2 font-semibold text-white hover:bg-brand-dark">
+          Kiểm tra lại
+        </button>
+      </form>}
+      <Link href={canOpenCheckout ? "/payment" : "/"}
+        className="mt-5 inline-block font-semibold text-brand-primary hover:underline">
+        {canOpenCheckout ? "Đến trang thanh toán" : "Về trang chủ"}
+      </Link>
+    </section>
   </div>;
 }

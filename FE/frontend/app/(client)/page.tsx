@@ -4,20 +4,14 @@ import SearchWidget from "@/components/home/SearchWidget";
 import FeaturedDestinations from "@/components/home/FeaturedDestinations";
 import TravelGuides from "@/components/home/TravelGuides";
 import TravelRoadmap from "@/components/home/TravelRoadmap";
-import RouteCard from "@/components/RouteCard";
 import Link from "next/link";
-import { connection } from "next/server";
-import { getFeaturedRoutes, getTripSearchOptions } from "@/services/tripService";
-import { ROUTE_IMAGES } from "@/lib/home-content";
 
-export default async function Home() {
-  await connection();
-  const [routes, searchOptions] = await Promise.all([getFeaturedRoutes(), getTripSearchOptions()]);
+export default function Home() {
   return (
     <div className="flex flex-col bg-brand-bg">
       <HomeHero />
 
-      <SearchWidget options={searchOptions} />
+      <SearchWidget options={[]} />
 
       <FeaturedDestinations />
 
@@ -41,20 +35,12 @@ export default async function Home() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {routes.map((route) => (
-              <RouteCard key={`${route.from}-${route.to}`} from={route.from} to={route.to}
-                price={route._min.price ?? 0} imageUrl={ROUTE_IMAGES[route.to] ?? "/images/beach.jpg"}
-                href={`/trips?${new URLSearchParams({ from: route.from, to: route.to })}`} />
-            ))}
-            {routes.length === 0 && (
               <div className="col-span-full rounded-2xl border border-brand-border bg-brand-bg p-8 text-center">
-                <p className="font-semibold text-brand-text">Hiện chưa có tuyến xe đang mở bán.</p>
-                <p className="mt-2 text-sm text-slate-500">Các chuyến đã khởi hành hoặc hết ghế không xuất hiện ở đây.</p>
+                <p className="font-semibold text-brand-text">Dữ liệu tuyến xe chưa được kết nối.</p>
                 <Link href="/trips" className="mt-4 inline-block font-medium text-brand-primary hover:underline">
                   Xem lịch trình chuyến xe <FiArrowRight aria-hidden="true" className="inline-block shrink-0 align-middle" />
                 </Link>
               </div>
-            )}
 
           </div>
         </div>

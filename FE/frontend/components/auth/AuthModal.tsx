@@ -44,7 +44,7 @@ function AuthDialog({ mode, onClose, onSwitch, onLogin }: {
       onKeyDown={(event) => {
         if (event.key !== "Tab") return;
         const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]',
+          'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]',
         )).filter((element) => element.getClientRects().length > 0);
         const first = controls[0];
         const last = controls[controls.length - 1];
@@ -79,7 +79,10 @@ function AuthDialog({ mode, onClose, onSwitch, onLogin }: {
             {isLogin ? "Chào mừng bạn trở lại. Tiếp tục hành trình cùng NOMAD." : "Tạo tài khoản để đặt vé và quản lý chuyến đi dễ dàng."}
           </p>
         </div>
-        {isLogin ? <LoginForm onSuccess={onLogin} onRegister={() => onSwitch("register")} /> : <RegisterForm onSuccess={onLogin} onLogin={() => onSwitch("login")} />}
+        <p className="mt-3 text-sm text-slate-600">Xác thực đang chờ kết nối backend.</p>
+        <fieldset disabled>
+          {isLogin ? <LoginForm onSuccess={onLogin} onRegister={() => onSwitch("register")} /> : <RegisterForm onSuccess={onLogin} onLogin={() => onSwitch("login")} />}
+        </fieldset>
       </div>
     </dialog>
   );

@@ -8,6 +8,9 @@ x-jwt: &jwt
   EMPLOYEE_JWT_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
   EMPLOYEE_JWT_JWKS_URI: http://auth:8090/.well-known/jwks.json
 
+  BOOKING_JWT_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
+  BOOKING_JWT_JWKS_URI: http://auth:8090/.well-known/jwks.json
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -61,6 +64,18 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking
       DB_USERNAME_LOCAL: booking
       DB_PASSWORD_LOCAL: ${POSTGRES_PASSWORD:-booking_local}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:3000/success}
+      BOOKING_MAIL_ENABLED: ${BOOKING_MAIL_ENABLED:-false}
+      BOOKING_MAIL_FROM: ${BOOKING_MAIL_FROM:-}
+      BOOKING_SMTP_HOST: ${BOOKING_SMTP_HOST:-}
+      BOOKING_SMTP_PORT: ${BOOKING_SMTP_PORT:-587}
+      BOOKING_SMTP_USERNAME: ${BOOKING_SMTP_USERNAME:-}
+      BOOKING_SMTP_PASSWORD: ${BOOKING_SMTP_PASSWORD:-}
+      BOOKING_SMTP_AUTH: ${BOOKING_SMTP_AUTH:-true}
+      BOOKING_SMTP_STARTTLS: ${BOOKING_SMTP_STARTTLS:-true}
     ports: ["127.0.0.1:${BOOKING_PORT:-8081}:8081"]
     depends_on:
       postgres: {condition: service_healthy}

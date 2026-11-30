@@ -77,8 +77,13 @@
 				<targetPath>booking-test-migrations</targetPath>
 				<includes>
 					<include>V1__create_tables.sql</include>
-					<include>V3__trip_lifecycle.sql</include>
-					<include>V4__dispatch.sql</include>
+					<include>V3__order_access.sql</include>
+					<include>V4__vnpay_and_ticket_email.sql</include>
+					<include>V5__ticket_history.sql</include>
+					<include>V6__dashboard_indexes.sql</include>
+					<include>V7__trip_lifecycle.sql</include>
+					<include>V8__dispatch.sql</include>
+					<include>V9__order_payment_time.sql</include>
 				</includes>
 			</testResource>
 		</testResources>

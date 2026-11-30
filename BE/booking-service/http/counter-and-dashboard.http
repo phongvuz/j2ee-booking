@@ -1,0 +1,44 @@
+@orders = http://localhost:8080/api/v1/orders
+@staffToken = REPLACE_WITH_STAFF_TOKEN
+@adminToken = REPLACE_WITH_ADMIN_TOKEN
+@orderId = 4
+@ticketId = 4
+@cancellationId = 1
+
+### Tạo hai vé tại quầy và ghi nhận đã thu chuyển khoản
+POST {{orders}}/counter
+Authorization: Bearer {{staffToken}}
+Content-Type: application/json
+
+{
+  "order": {
+    "tripId": 1,
+    "customerName": "Nguyễn Văn An",
+    "customerPhone": "0901234567",
+    "seats": ["1B1", "1B2"]
+  },
+  "paymentMethod": "BANK_TRANSFER"
+}
+
+### Lọc danh sách
+GET {{orders}}?tripId=1&date=2026-11-30&status=PAID
+Authorization: Bearer {{staffToken}}
+
+### Hủy vé theo ID trong tickets
+DELETE {{orders}}/{{orderId}}/tickets/{{ticketId}}
+Authorization: Bearer {{staffToken}}
+
+### Chỉ gọi sau khi đã đưa hoặc chuyển tiền cho khách
+PUT {{orders}}/{{orderId}}/tickets/{{ticketId}}/refunds/{{cancellationId}}
+Authorization: Bearer {{staffToken}}
+Content-Type: application/json
+
+{"method":"BANK_TRANSFER","actuallyRefunded":true}
+
+### Khôi phục vé trong hạn
+POST {{orders}}/{{orderId}}/tickets/{{ticketId}}/restore
+Authorization: Bearer {{staffToken}}
+
+### Xem số liệu cho ngày 30/11 theo giờ Việt Nam
+GET {{orders}}/stats?fromInclusive=2026-11-29T17:00:00Z&toExclusive=2026-11-30T17:00:00Z
+Authorization: Bearer {{adminToken}}

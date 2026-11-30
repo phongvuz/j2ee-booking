@@ -1,5 +1,25 @@
 # Nghiệm thu AuthService — 01/12/2026
 
+## Kiểm tra lại sau khi ghép main
+
+Đã ghép Auth với cấu trúc package Booking/Employee mới và giữ VNPay/SMTP của main.
+Migration Auth chuyển từ V6 sang V11; V1–V10 của main được giữ nguyên.
+
+- Build sạch bốn service: **90 JUnit** (Auth 3, Trip 43, Booking 44), không lỗi/bỏ qua.
+- `node BE/tests/integration.cjs --no-build`: **137 HTTP/đồng thời**, gồm VNPay và SMTP mô phỏng.
+- `node BE/tests/auth-integration.cjs --no-build`: **55 HTTP Auth/quyền chủ đơn**, gồm Google OIDC mô phỏng.
+- URL `/api/v1/customer/orders` dùng chung nghiệp vụ đơn/vé/hoàn tiền mới; chủ đơn lấy từ JWT.
+- Compose đã kiểm tra cấu hình Booking tin issuer/JWKS của AuthService; chưa chạy container.
+- `git diff --cached --check` không có lỗi. Các JVM/PostgreSQL thử đã dừng.
+
+Log build: `.local-integration/2026-11-30T19-42-26-842Z/`.
+Log HTTP: `.local-integration/2026-11-30T19-44-56-660Z/` và
+`.local-integration/2026-11-30T19-45-14-951Z/` (UTC, tương ứng 01/12 giờ Việt Nam).
+Chỉ dùng PostgreSQL thử riêng. Database đã chạy migration nhánh Auth/Trip cũ cần
+đối chiếu lịch sử trước khi nâng cấp theo [BE README](../README.md); không tự động repair/reset.
+
+Các mục dưới ghi nhận lần nghiệm thu trước khi ghép main.
+
 ## Đăng nhập tài khoản
 
 Đã kiểm tra đăng ký CLIENT, không nhận quyền ADMIN từ body, username/email trùng
