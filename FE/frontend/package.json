@@ -8,23 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test tests/*.test.cjs",
-    "typecheck": "tsc --noEmit --incremental false",
-    "db:upgrade": "node scripts/upgrade-database.cjs",
-    "db:deploy": "prisma migrate deploy",
-    "db:payments": "node scripts/setup-payments.cjs",
-    "db:trips": "node scripts/setup-trips.cjs",
-    "db:trip-buses": "node scripts/setup-trip-buses.cjs",
-    "db:seed-drivers": "node scripts/seed-drivers.cjs",
-    "test:admin-db": "node tests/admin-db.cjs",
-    "test:finance-db": "node tests/finance-dispatch-db.cjs",
-    "test:trip-bus-db": "node tests/trip-bus-db.cjs",
-    "test:trip-bus-dispatch-db": "node tests/trip-bus-dispatch-db.cjs",
-    "test:trip-bus-browser": "node --test tests/trip-bus.browser.cjs",
-    "test:booking-concurrency": "node tests/booking-concurrency-http.cjs"
+    "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
-    "@prisma/client": "^6.19.3",
     "next": "16.3.5",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -39,7 +26,6 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
-    "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

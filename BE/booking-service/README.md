@@ -2,47 +2,13 @@
 
 Service Spring Boot quản lý đơn vé, đặt chỗ và tra cứu ghế đã đặt.
 
-## Yêu cầu
-- JDK 17
-- Docker Desktop (chạy PostgreSQL)
-- IntelliJ IDEA (hoặc dùng `./mvnw` / `mvnw.cmd` có sẵn)
+## Chạy và cấu trúc
 
-## Chạy lần đầu
-Chạy các lệnh từ thư mục `BE/booking-service`.
+Cần Java 21 và Maven 3.9. Dùng Compose chung ở [BE](../README.md).
+Booking chạy cổng 8081 trong Compose. Kiểm tra `GET /api/v1/health`.
+Chạy kiểm thử bằng `mvn test` tại thư mục này.
 
-```sh
-# 1. (tuỳ chọn) tạo file cấu hình riêng
-cp .env.example .env
-
-# 2. bật PostgreSQL
-docker compose up -d
-
-# Cấu hình JWT của dịch vụ xác thực trước khi chạy
-export BOOKING_JWT_ISSUER=https://auth.example.com
-export BOOKING_JWT_JWKS_URI=https://auth.example.com/.well-known/jwks.json
-
-# 3. chạy ứng dụng (Flyway tự tạo bảng và nạp dữ liệu mẫu)
-sh ./mvnw spring-boot:run       # Windows PowerShell: .\mvnw.cmd spring-boot:run
-```
-Kiểm tra: mở http://localhost:8080/api/v1/health -> `{"status":"UP","service":"booking"}`
-
-Khi chạy cùng service khác đang dùng cổng 8080, đặt biến môi trường `SERVER_PORT` thành cổng trống.
-
-Chạy kiểm thử bằng `sh ./mvnw test` hoặc `.\mvnw.cmd test` trên Windows PowerShell.
-
-## Cấu trúc (chia theo tầng, giống project mẫu CNLT-HD-T7)
-```text
-src/main/java/com/nhom/booking
-├── config/         CorsConfig (sau này thêm SecurityConfig)
-├── controllers/    REST controller, prefix /api/v1/...
-├── dtos/           dtos/order, dtos/trip, ...
-├── entities/       JPA entity
-├── exception/      GlobalExceptionHandler + exception chung
-├── interfaces/     IOrder, ITrip, ... (controller chỉ gọi interface)
-├── mappers/        entity <-> DTO (class static)
-├── repositories/   Spring Data JPA
-└── services/       nghiệp vụ, @Transactional
-```
+`order`, `payment`, `trip` tổ chức theo nghiệp vụ. `common` chứa DTO/lỗi dùng chung và `config` chứa cấu hình Spring.
 
 ## Quy ước chung
 - Prefix API: `/api/v1/...`
@@ -50,8 +16,7 @@ src/main/java/com/nhom/booking
   - `ResourceNotFoundException` -> 404, `DuplicateResourceException` -> 409, `IllegalArgumentException` -> 400.
 - Database do **Flyway** quản lý, Hibernate chỉ `validate`:
   - `V1__create_tables.sql`: bảng; `V2__seed_data.sql`: dữ liệu mẫu (ngày đi chuyến mẫu = hôm nay + 7).
-  - Khi đã merge vào `develop` và cả nhóm đã chạy, **không sửa V1/V2 nữa**, hãy tạo `V3__...sql` mới.
-  - Muốn nạp lại từ đầu trên máy mình: `docker compose down -v` rồi `docker compose up -d`.
+  - Giữ các migration đã áp dụng. Chi tiết thứ tự V1–V9 xem [hướng dẫn BE](../README.md).
 - CORS: mặc định cho phép `http://localhost:3000` (Next.js). Đổi bằng biến `CORS_ALLOWED_ORIGINS`.
 
 ## A2 · Quyền đơn và khách vãng lai
@@ -76,7 +41,6 @@ Tra cứu nhận số `0` hoặc `+84` và đối chiếu ở cùng dạng. PNR 
 
 - Tác vụ hết hạn hủy các vé `PENDING` khi đến `expiresAt`. Hạn là 15 phút sau khi đặt hoặc giờ khởi hành, tùy mốc nào đến trước.
 - Khóa dòng chuyến và unique index trên các vé còn hiệu lực ngăn đặt trùng ghế.
-- `Trip`, `User`, `TripRepository`, `UserRepository` hiện là **bản tạm** của module Order, thay bằng bản của người phụ trách khi họ push.
 
 - `GET /api/v1/trips/{tripId}/booked-seats` (công khai): ghế đã có người đặt của chuyến, dạng `{ "tripId": 3, "bookedSeats": ["1A1"] }`. Frontend dùng để tô xám ghế. `tripId` là **id số trong DB**, không phải mã chuyến `VN03`.
 - Mã ghế: `<tầng><hàng><số>`, vd `1A1` = tầng dưới, hàng A, ghế 1 (frontend hiển thị `A1` trong khối "Tầng Dưới").

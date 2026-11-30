@@ -35,7 +35,7 @@ Khởi động PostgreSQL và tạo database `booking` bằng pgAdmin hoặc `ps
 CREATE DATABASE booking;
 ```
 
-Khởi động Booking Service trước để Flyway tạo bảng đơn và nâng schema lên V5.
+Khởi động Booking Service trước để Flyway tạo bảng đơn và nâng schema lên V9.
 Sau đó chạy TripService với cùng database và schema. Khi khởi động, TripService
 kiểm tra và bổ sung các bảng `buses`, `trips`, `trip_seat_holds` cùng index tìm kiếm.
 
@@ -154,10 +154,10 @@ server khởi tạo từ sức chứa của xe, không nhận từ request CRUD.
 
 Trong bản này, hai ứng dụng Spring cùng trỏ tới **một database và schema PostgreSQL**.
 Booking tạo đơn và TripService sửa chuyến đều khóa cùng dòng `trips` trong giao dịch.
-Với database mới, chạy Booking trước để Flyway áp dụng V1–V5, sau đó chạy TripService.
+Với database mới, chạy Booking trước để Flyway áp dụng V1–V9, sau đó chạy TripService.
 Khi chạy cả hai trên máy cá nhân, đặt `$env:SERVER_PORT = '8081'` trong cửa sổ PowerShell
 của Booking và dùng cổng mặc định `8080` cho TripService.
-Với database đã chạy Flyway của Booking, nâng Booking lên V5 trước khi khởi động TripService.
+Với database đã chạy Flyway của Booking, nâng Booking lên V9 trước khi khởi động TripService.
 Nếu chỉ có schema B1 và chưa có bảng đơn của Booking, thao tác cần đối chiếu lịch sử vé trả `503`.
 
 Quản trị viên gửi `PATCH /api/trips/{id}/status` với JSON như `{"status":"DEPARTED"}`.
@@ -184,21 +184,15 @@ chuyến tạm ẩn và tự hiển thị lại nếu khách nhả ghế hoặc 
 Gửi `DELETE` cùng đường dẫn và body để nhả ghế. Booking nhận `holdOwnerToken`
 trong request tạo đơn và chuyển ghế đang giữ của đúng phiên thành ghế đã đặt trong cùng giao dịch.
 Khi còn ghế giữ hoặc đơn chờ thanh toán, thao tác đổi hành trình, đổi xe, đóng bán,
-hủy hoặc xóa chuyến trả `409`. Giữ ghế của giao diện Prisma hiện tại vẫn nằm ở DB của FE;
-đây là hợp đồng cho lần ghép FE vào Spring ở B6.
+hủy hoặc xóa chuyến trả `409`. FE sẽ dùng hợp đồng này khi nối Spring.
 
 **Đổi xe.** Khi chuyến đã có lịch sử vé, xe mới cần cùng sức chứa, cùng phiên bản sơ đồ
-và có từng mã ghế lịch sử. Nếu mã ghế đã bị xóa trước V3 và không thể kiểm tra, API từ chối đổi xe.
+và có từng mã ghế lịch sử. Nếu mã ghế đã bị xóa trước V7 và không thể kiểm tra, API từ chối đổi xe.
 Khi chuyến đã có lịch sử đơn, kể cả đơn hủy, API từ chối xóa.
 
-**Đóng bán hoặc hủy.** Hủy từng vé ở Booking trước. Hủy đơn `PAID` ghi khoản chờ hoàn
-bằng giá gốc của đơn và trả ghế trong cùng giao dịch. Khi đã thực sự hoàn tiền,
-quản trị viên ghi nhận chứng từ bằng `PUT /api/trips/{id}/refunds/{orderId}/confirmation`
-với `{"reference":"<mã chứng từ>"}`. API ghi người xác nhận và thời điểm, trả `204`;
-gửi lại cùng chứng từ không ghi lần hai. Lệnh này chỉ ghi nhận đối soát. Việc chuyển tiền
-được thực hiện bên ngoài hai service. Với đơn đã hủy trước V3, nếu thiếu lịch sử thu tiền,
-quản trị viên phải đối soát chứng từ trước khi xác nhận. Sau khi mọi vé và khoản chờ hoàn
-được xử lý, quản trị viên gửi lại lệnh đóng/hủy chuyến.
+**Đóng bán hoặc hủy.** Hủy vé ở Booking trước. Với vé đã thanh toán, ghi nhận khoản
+đã hoàn qua API từng vé của Booking. TripService kiểm tra các khoản chờ hoàn trước
+khi đóng/hủy chuyến. Endpoint chứng từ theo đơn xử lý đơn cũ thiếu bản ghi từng vé.
 
 ## B3 · Phân công xe và tài xế
 
@@ -248,9 +242,9 @@ Lỗi dùng định dạng `ProblemDetail`: `400` cho dữ liệu không hợp l
 tìm thấy, `409` cho xung đột nghiệp vụ/dữ liệu. Lỗi validation request có thêm `errors`
 theo tên trường. Thao tác tạo trả `201` kèm `Location`; xóa thành công trả `204`.
 
-Booking sở hữu đơn, giá đã chốt và các ghế đã đặt. Flyway V4 bổ sung tài xế/giờ kết thúc;
-V5 bổ sung thời điểm thu tiền. Hướng dẫn Compose chung, JWT nhiều audience và kiểm thử
-ba service thật: [Backend README](../README.md). Hợp đồng và các phần Prisma cần chuyển:
+Booking sở hữu đơn, giá đã chốt và các ghế đã đặt. Flyway V8 bổ sung tài xế/giờ kết thúc.
+V9 bổ sung thời điểm thu tiền cũ. Hướng dẫn Compose chung, JWT nhiều audience và kiểm thử
+ba service thật: [Backend README](../README.md). Hợp đồng nối giao diện:
 [FE handoff](../docs/fe-handoff.md).
 
 ## Kiểm thử
@@ -270,8 +264,8 @@ $env:TEST_DB_PASSWORD = '<mat-khau-postgresql>'
 mvn test
 ```
 
-Profile `test` dùng schema riêng `tripservice_lifecycle_test` và chạy migration V1, V3, V4 của Booking bằng Flyway.
-Maven lấy hai migration từ thư mục `../booking-service`. Các test tự tạo vé cần dùng và bỏ qua dữ liệu demo V2.
+Profile `test` dùng schema riêng `tripservice_lifecycle_test` và chạy migration Booking qua Flyway.
+Maven lấy các migration cần dùng, bỏ qua dữ liệu demo V2.
 Tài khoản kiểm thử cần quyền tạo schema và bảng trong database kiểm thử.
 Các test xóa dữ liệu trong schema kiểm thử trước mỗi ca; không dùng cấu hình
 `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` của ứng dụng. Một test xác nhận kết nối thực sự

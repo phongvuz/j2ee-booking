@@ -1,8 +1,6 @@
 name: j2ee-backend
 
 x-jwt: &jwt
-  JWT_ISSUER: http://local-auth:8090
-  JWT_JWKS_URI: http://local-auth:8090/jwks.json
   TRIP_JWT_ISSUER: http://local-auth:8090
   TRIP_JWT_JWKS_URI: http://local-auth:8090/jwks.json
   EMPLOYEE_JWT_ISSUER: http://local-auth:8090
@@ -45,6 +43,8 @@ services:
     build: {context: ., args: {SERVICE: booking-service}}
     environment:
       <<: *jwt
+      BOOKING_JWT_ISSUER: http://local-auth:8090
+      BOOKING_JWT_JWKS_URI: http://local-auth:8090/jwks.json
       SERVER_PORT: 8081
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking
       DB_USERNAME_LOCAL: booking

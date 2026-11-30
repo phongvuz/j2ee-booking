@@ -1,6 +1,6 @@
 package com.nhom.booking.config;
 
-import com.nhom.booking.services.payment.VnpayProperties;
+import com.nhom.booking.payment.service.VnpayProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

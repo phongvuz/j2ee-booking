@@ -30,7 +30,7 @@ Spring tạo các bean controller, service và repository. Lombok sinh construct
 
 Khách nhập email khi đặt đơn hoặc trong checkout đầu tiên. Java giữ email đã lưu trên đơn. Form có thông tin hồ sơ có thể điền sẵn vào ô email để khách xác nhận. Thử các yêu cầu bằng [payments.http](http/payments.http).
 
-Luồng trong tài liệu áp dụng cho đơn PostgreSQL của Booking Service. FE Next.js hiện đặt đơn trực tiếp vào MySQL và cần nối sang API Java để giao diện hiện tại sử dụng luồng này.
+Luồng này áp dụng cho đơn PostgreSQL của Booking Service. Giao diện Next.js đang chờ nối API Java.
 
 ## Chương 3. Validate Data, Enum và Response
 

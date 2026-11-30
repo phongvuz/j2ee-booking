@@ -4,7 +4,7 @@
  * PG_BIN trỏ tới thư mục chứa initdb/pg_ctl/psql nếu không nằm trong PATH.
  */
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { generateKeyPairSync, randomUUID, createPublicKey } = require('node:crypto');
 const { createServer } = require('node:http');
 const { createServer: createTcpServer } = require('node:net');
@@ -23,6 +23,14 @@ let pgStarted = false;
 let auth;
 let checks = 0;
 
+function javaHome() {
+  if (process.env.JAVA_HOME) return process.env.JAVA_HOME;
+  const result = spawnSync('java', ['-XshowSettings:properties', '-version'], { encoding: 'utf8', windowsHide: true });
+  const home = result.stderr?.match(/^\s*java\.home\s*=\s*(.+)$/m)?.[1].trim();
+  if (result.status !== 0 || !home) throw new Error('Set JAVA_HOME to Java 21 or newer.');
+  return home;
+}
+
 function run(command, args, options = {}) {
   return new Promise((accept, reject) => {
     const child = spawn(command, args, { windowsHide: true, ...options });
@@ -39,6 +47,8 @@ async function freePort() {
 }
 
 async function main() {
+  const home = javaHome();
+  const java = join(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
   const pgPort = await freePort();
   const pgData = join(work, 'postgres');
   const pgLog = openSync(join(work, 'postgres-init.log'), 'w');
@@ -71,17 +81,18 @@ async function main() {
     return token(privateKey, kid, role, audience, issuer);
   }
   const admin = jwt('ADMIN');
-  const env = { ...process.env, DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
+  const env = { ...process.env, JAVA_HOME: home, DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
     SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`, DB_USERNAME: 'booking', DB_PASSWORD: '',
     DB_USERNAME_LOCAL: 'booking', DB_PASSWORD_LOCAL: '', TEST_DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
     TEST_DB_USERNAME: 'booking', TEST_DB_PASSWORD: '', TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: `${issuer}/jwks.json`,
-    EMPLOYEE_JWT_ISSUER: issuer, EMPLOYEE_JWT_JWKS_URI: `${issuer}/jwks.json`, JWT_ISSUER: issuer, JWT_JWKS_URI: `${issuer}/jwks.json` };
+    EMPLOYEE_JWT_ISSUER: issuer, EMPLOYEE_JWT_JWKS_URI: `${issuer}/jwks.json`,
+    BOOKING_JWT_ISSUER: issuer, BOOKING_JWT_JWKS_URI: `${issuer}/jwks.json` };
   if (!process.argv.includes('--no-build')) {
     for (const service of ['TripService', 'booking-service', 'employee-service']) {
       console.log(`Build/test ${service}`);
       const log = openSync(join(work, `${service}-build.log`), 'w');
       const command = process.platform === 'win32' ? 'cmd.exe' : 'mvn';
-      const args = process.platform === 'win32' ? ['/d', '/s', '/c', 'mvn -B package'] : ['-B', 'package'];
+      const args = process.platform === 'win32' ? ['/d', '/s', '/c', 'mvn -B clean package'] : ['-B', 'clean', 'package'];
       await run(command, args, { cwd: join(root, 'BE', service), env, stdio: ['ignore', log, log] });
     }
   }
@@ -89,7 +100,7 @@ async function main() {
   const base = name => `http://127.0.0.1:${ports[name]}`;
   async function start(service, name, extra = {}) {
     const log = openSync(join(work, `${service}.log`), 'w');
-    const child = spawn('java', ['-Xmx256m', '-jar', join(root, 'BE', service, 'target', service === 'booking-service' ? 'booking-0.0.1-SNAPSHOT.jar' : `${service}-0.0.1-SNAPSHOT.jar`)],
+    const child = spawn(java, ['-Xmx256m', '-jar', join(root, 'BE', service, 'target', service === 'booking-service' ? 'booking-0.0.1-SNAPSHOT.jar' : `${service}-0.0.1-SNAPSHOT.jar`)],
       { windowsHide: true, env: { ...env, SERVER_PORT: String(ports[name]), ...extra }, stdio: ['ignore', log, log] });
     children.push(child);
     let launchError;
@@ -107,7 +118,9 @@ async function main() {
     const text = await response.text();
     assert.equal(response.status, expected, `${method} ${path}: ${text}`);
     checks++;
-    return text ? JSON.parse(text) : null;
+    if (!text) return null;
+    const data = JSON.parse(text);
+    return service === 'employees' && Object.hasOwn(data, 'data') ? data.data : data;
   }
   await start('booking-service', 'booking'); // Flyway sở hữu schema, phải hoàn tất trước hai service còn lại.
   await start('TripService', 'trips');
@@ -133,8 +146,9 @@ async function main() {
     await request(service, 'GET', path, undefined, 401, '');
     await request(service, 'GET', path, undefined, 403, jwt('CLIENT'));
     await request(service, 'GET', path, undefined, 401, jwt('ADMIN', ['wrong-service']));
-    await request(service, 'POST', path, {}, 401, '');
-    await request(service, 'POST', path, {}, 403, jwt('CLIENT'));
+    const writePath = service === 'booking' ? `${path}/counter` : path;
+    await request(service, 'POST', writePath, {}, 401, '');
+    await request(service, 'POST', writePath, {}, 403, jwt('CLIENT'));
   }
   const preflight = await fetch(`${base('booking')}/api/v1/orders`, { method: 'OPTIONS', headers: {
     Origin: 'http://localhost:3000', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type',
@@ -160,11 +174,12 @@ async function main() {
   const t1form = form('T1', b1, d1, '08:00', '10:00', 'OPEN');
   await request('trips', 'PUT', `/api/trips/${t1.id}`, { ...t1form, busId: b2.id }, 409);
   assert.equal((await request('trips', 'GET', `/api/public/trips/${t1.id}`, undefined, 200, '')).availableSeats, 21);
-  const orderBody = { tripId: t1.id, userId: 1, customerName: 'Khách thử', customerPhone: '0900000000', seats: ['1A1'], holdOwnerToken: owner };
+  const orderBody = { tripId: t1.id, customerName: 'Khách thử', customerPhone: '0900000000', seats: ['1A1'], holdOwnerToken: owner };
   await request('booking', 'POST', '/api/v1/orders', { ...orderBody, holdOwnerToken: randomUUID() }, 409);
-  const order = await request('booking', 'POST', '/api/v1/orders', orderBody, 201);
+  const order = await request('booking', 'POST', '/api/v1/orders', orderBody, 201, '');
+  assert.equal(order.userId, null);
   await request('trips', 'PUT', `/api/trips/${t1.id}`, { ...t1form, busId: b2.id }, 409); // đơn PENDING cũng giữ ghế
-  await request('booking', 'PATCH', `/api/v1/orders/${order.id}/pay`);
+  await request('booking', 'POST', `/api/v1/orders/${order.id}/counter-payments`, { method: 'CASH' });
   await request('trips', 'PUT', `/api/trips/${t1.id}`, { ...t1form, destination: 'HAN' }, 409);
   await request('trips', 'PUT', `/api/trips/${t1.id}`, { ...t1form, price: 400000 });
   assert.equal((await request('booking', 'GET', `/api/v1/orders/${order.id}`)).totalPrice, 300000);
@@ -178,10 +193,15 @@ async function main() {
   await change(t1.id, 'CANCELLED', 409);
   console.log('B5: Vietnam date/UTC limits, receipts, refunds, daily/monthly, empty period');
   const paidDay = '2026-11-30';
-  await sql(`UPDATE orders SET paid_at = '2026-11-29T17:00:00Z', booking_date = '2026-11-30 00:00:00' WHERE id = ${order.id}`);
+  async function setPaymentTime(orderId, instant, bookingDate) {
+    await sql(`UPDATE orders SET booking_date = '${bookingDate}' WHERE id = ${orderId};
+      UPDATE payment_receipts SET paid_at = '${instant}' WHERE order_id = ${orderId};
+      UPDATE order_seats SET first_sold_at = '${instant}' WHERE order_id = ${orderId};`);
+  }
+  await setPaymentTime(order.id, '2026-11-29T17:00:00Z', '2026-11-30 00:00:00');
   const boundary = await request('booking', 'POST', '/api/v1/orders', { ...orderBody, tripId: t2.id, seats: ['1A1', '1B1'] }, 201);
-  await request('booking', 'PATCH', `/api/v1/orders/${boundary.id}/pay`);
-  await sql(`UPDATE orders SET paid_at = '2026-11-30T17:00:00Z', booking_date = '2026-12-01 00:00:00' WHERE id = ${boundary.id}`);
+  await request('booking', 'POST', `/api/v1/orders/${boundary.id}/counter-payments`, { method: 'CASH' });
+  await setPaymentTime(boundary.id, '2026-11-30T17:00:00Z', '2026-12-01 00:00:00');
   let stats = await request('employees', 'GET', `/dashboard/stats?from=${paidDay}&to=${paidDay}`);
   assert.equal(stats.revenueVnd, 300000);
   assert.equal(stats.ticketsSold, 1);
@@ -189,11 +209,14 @@ async function main() {
   assert.ok(stats.recentOrders.some(recent => recent.pnrCode === order.pnrCode));
   assert.equal(stats.daily.length, 1);
   assert.equal(stats.monthly.length, 1);
-  const confirm = `/api/trips/${t1.id}/refunds/${order.id}/confirmation`;
-  await request('trips', 'PUT', confirm, { reference: 'BANK-TEST-1' }, 204);
-  await request('trips', 'PUT', confirm, { reference: 'BANK-TEST-1' }, 204);
-  await request('trips', 'PUT', confirm, { reference: 'OTHER' }, 409);
-  await sql(`UPDATE orders SET refund_confirmed_at = '2026-11-30T16:59:59Z' WHERE id = ${order.id}`);
+  const cancelled = await request('booking', 'GET', `/api/v1/orders/${order.id}`);
+  const [ticket] = cancelled.tickets;
+  const [cancellation] = ticket.cancellations;
+  const confirm = `/api/v1/orders/${order.id}/tickets/${ticket.id}/refunds/${cancellation.id}`;
+  await request('booking', 'PUT', confirm, { method: 'CASH', actuallyRefunded: true });
+  await request('booking', 'PUT', confirm, { method: 'CASH', actuallyRefunded: true });
+  await request('booking', 'PUT', confirm, { method: 'BANK_TRANSFER', actuallyRefunded: true }, 409);
+  await sql(`UPDATE ticket_cancellations SET refunded_at = '2026-11-30T16:59:59Z' WHERE id = ${cancellation.id}`);
   stats = await request('employees', 'GET', `/dashboard/stats?from=${paidDay}&to=${paidDay}`);
   assert.equal(stats.revenueVnd, 0);
   assert.equal(stats.refundedVnd, 300000);

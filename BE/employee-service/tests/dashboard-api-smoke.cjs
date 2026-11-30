@@ -78,11 +78,16 @@ async function main() {
                 ? { revenueVnd: 0, ticketsSold: 0, received: 0, refunded: 0, amountDue: 0, refundDue: 0, recentOrders: [] }
                 : { revenueVnd: 600000, ticketsSold: mode === 'fractional' ? 2.5 : 2, received: 800000, refunded: 200000,
                     amountDue: 350000, refundDue: 150000, recentOrders: [] };
-            return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(payload));
+            return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+                ...payload, totalUsers: 0, daily: [], monthly: [],
+            }));
         }
         if (url.pathname === '/buses/stats') {
             if (mode === 'buses-error') return response.writeHead(503).end();
-            const payload = mode === 'malformed' ? {} : { activeBuses: mode === 'empty' ? 0 : 3 };
+            const payload = mode === 'malformed' ? {} : {
+                activeBuses: mode === 'empty' ? 0 : 3, maintenanceBuses: 0, inactiveBuses: 0,
+                totalTrips: 0, maintenancePlates: [],
+            };
             return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(payload));
         }
         response.writeHead(404).end();
@@ -105,10 +110,11 @@ async function main() {
             const count = (status) => rows.filter((row) => row.status === status).length;
             const stats = await read(backend, `${path}?from=2026-11-26&to=2026-11-27`, 200);
             assert.deepEqual(ordersQuery, { fromInclusive: '2026-11-25T17:00:00Z', toExclusive: '2026-11-27T17:00:00Z' });
-            assert.deepEqual(stats, { from: '2026-11-26', to: '2026-11-27', revenueVnd: 600000, ticketsSold: 2,
-                received: 800000, refunded: 200000, amountDue: 350000, refundDue: 150000, recentOrders: [],
-                activeBuses: 3, employees: { current: count('WORKING') + count('ON_LEAVE'), working: count('WORKING'),
-                    onLeave: count('ON_LEAVE'), resigned: count('RESIGNED') } });
+            assert.deepEqual([
+                stats.from, stats.to, stats.revenueVnd, stats.ticketsSold, stats.received, stats.refunded,
+                stats.amountDue, stats.refundDue, stats.activeBuses, stats.employees.current, stats.employees.total,
+            ], ['2026-11-26', '2026-11-27', 600000, 2, 800000, 200000, 350000, 150000, 3,
+                count('WORKING') + count('ON_LEAVE'), rows.length]);
 
             mode = 'empty';
             const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh',

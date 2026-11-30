@@ -2,7 +2,7 @@
 
 Java 21+, Maven 3.9+, PostgreSQL 17+; bộ kiểm thử tích hợp cần Node.js 20+.
 Ba ứng dụng dùng chung một database PostgreSQL để giao dịch đặt vé và khóa phân công
-cùng nhìn thấy một dòng dữ liệu. Flyway của Booking sở hữu migration V1–V5.
+cùng nhìn thấy một dòng dữ liệu. Flyway của Booking sở hữu migration V1–V9.
 
 ## Chạy cả hệ thống bằng Compose
 
@@ -43,6 +43,8 @@ $env:DB_PASSWORD = '<mat-khau>'
 $env:SPRING_DATASOURCE_URL = $env:DB_URL
 $env:DB_USERNAME_LOCAL = $env:DB_USERNAME
 $env:DB_PASSWORD_LOCAL = $env:DB_PASSWORD
+$env:BOOKING_JWT_ISSUER = '<issuer>'
+$env:BOOKING_JWT_JWKS_URI = '<JWKS URL>'
 $env:TRIP_JWT_ISSUER = '<issuer>'
 $env:TRIP_JWT_JWKS_URI = '<JWKS URL>'
 $env:EMPLOYEE_JWT_ISSUER = $env:TRIP_JWT_ISSUER
@@ -51,10 +53,9 @@ $env:DASHBOARD_ORDERS_STATS_URL = 'http://localhost:8081/api/v1/orders/stats'
 $env:DASHBOARD_BUSES_STATS_URL = 'http://localhost:8080/api/buses/stats'
 ```
 
-Mở ba terminal đã nhận các biến trên, lần lượt chạy `mvn spring-boot:run` tại
-`booking-service`, `TripService`, `employee-service`. Cổng mặc định là 8081, 8080, 8082.
-Booking cũng nhận `JWT_ISSUER`/`JWT_JWKS_URI` nếu muốn cấu hình độc lập.
-Không trộn database MySQL của FE với database PostgreSQL này.
+Mở ba terminal đã nhận các biến trên. Chạy `mvn spring-boot:run` lần lượt tại
+`booking-service`, `TripService`, `employee-service`. Chỉ đặt `SERVER_PORT=8081` trong terminal Booking.
+Trip và Employee dùng cổng mặc định 8080 và 8082.
 
 ## Xác thực giữa các dịch vụ
 
@@ -64,10 +65,9 @@ Dashboard chuyển tiếp JWT ADMIN đang gọi nó sang hai nguồn HTTP; vì v
 Dashboard cần cả ba audience. Token chỉ có audience Employees vẫn vào được Employees
 nhưng Dashboard trả 503 khi nguồn từ chối token. Không tắt kiểm audience để ghép dịch vụ.
 
-Chỉ API tìm chuyến công khai, ghế đã đặt, tra cứu PNR + điện thoại và health của Booking
-không cần ADMIN. API ghi Orders hiện là hợp đồng cho BFF tin cậy: BFF phải kiểm phiên,
-quyền sở hữu và ánh xạ user trước khi gửi `userId`. Chưa cung cấp endpoint cho khách
-gửi trực tiếp JWT CLIENT để tự chỉ định user khác.
+API tìm chuyến, ghế đã đặt, tra cứu PNR + điện thoại và tạo đơn vãng lai mở công khai.
+Booking phân quyền CLIENT, STAFF, ADMIN bằng JWT. Các API chuyến/xe quản trị, nhân sự
+và Dashboard yêu cầu ADMIN. Với CLIENT, claim sub là ID số của tài khoản.
 
 ## Kiểm thử tích hợp
 
@@ -88,6 +88,20 @@ hoàn tiền; chồng lịch xe/tài xế; hai khoảng tiếp giáp; xuất b�
 mở bán đồng thời với nghỉ phép/đổi vai trò/bảo dưỡng; cận UTC của ngày Việt Nam;
 thống kê ngày/tháng, kỳ rỗng, nguồn lỗi/timeout/redirect/dữ liệu lỗi.
 
+## Tổ chức mã nguồn
+
+Java chia theo nghiệp vụ trong từng ứng dụng. Mỗi nghiệp vụ có các thư mục
+`controller`, `dto`, `entity`, `mapper`, `repository`, `service` khi có mã tương ứng.
+`common` chứa DTO/lỗi dùng chung và `config` chứa cấu hình ứng dụng.
+
+- TripService gồm `trip`, `bus`.
+- Booking gồm `order`, `payment`, `trip`.
+- Employee gồm `employee`, `dashboard`.
+
+V1–V6 giữ lịch sử Flyway của Booking. V7–V9 dành cho vòng đời chuyến, điều phối và
+thời điểm thu tiền cũ. Database từng chạy migration Trips đánh số V3–V5 từ nhánh
+cũ cần kế hoạch nâng cấp riêng trước khi chạy schema hợp nhất.
+
 ## Hướng dẫn đọc code
 
 Bắt đầu từ controller → DTO request → service → repository → entity. Controller xử lý
@@ -99,5 +113,5 @@ Vì thế hai request chạy đồng thời không thể cùng chấp nhận m�
 - [Chuyến và xe](TripService/README.md)
 - [Đơn vé và thống kê Orders](booking-service/README.md)
 - [Nhân sự và Dashboard](employee-service/README.md)
-- [Hợp đồng bàn giao FE và đối chiếu Prisma](docs/fe-handoff.md)
+- [Hợp đồng bàn giao FE](docs/fe-handoff.md)
 - [Bảng nghiệm thu B1–B6](docs/acceptance.md)

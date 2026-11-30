@@ -6,7 +6,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["tests/**/*.cjs", "scripts/**/*.cjs", "prisma/seed.js"],
+    files: ["tests/**/*.cjs"],
     rules: {
       "@typescript-eslint/no-require-imports": "off",
       "@typescript-eslint/no-unused-vars": ["warn", { varsIgnorePattern: "^_" }],
@@ -14,7 +14,6 @@ const eslintConfig = defineConfig([
   },
   globalIgnores([
     ".next/**",
-    ".next-demo/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

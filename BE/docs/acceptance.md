@@ -1,4 +1,4 @@
-# Nghiệm thu B1–B6
+# Biên bản nghiệm thu B1–B6 trước lần tổ chức lại BE
 
 | Bước | Phần triển khai | Minh chứng kiểm thử |
 | --- | --- | --- |
@@ -9,9 +9,7 @@
 | B5 | Orders stats thật, Buses stats thật, Dashboard HTTP, cận UTC, ngày/tháng, đơn mới và cảnh báo | Kỳ rỗng, đúng 00h/24h Việt Nam, tiền thu/hoàn, số ghế, nguồn mất/lỗi/timeout/redirect |
 | B6 | Compose chung/cổng/URL/JWT, bộ tích hợp PostgreSQL và ba JAR, hợp đồng ID/ghế/status/phân trang/lỗi và kiểm kê Prisma | integration.cjs; compose config; fe-handoff.md |
 
-FE vẫn dùng Prisma. Phần chuyển toàn bộ FE phụ thuộc snapshot realtime, sổ giao dịch
-thanh toán và Auth/User của A như đã đối chiếu trong [fe-handoff.md](fe-handoff.md).
-Không đánh dấu việc chuyển FE hoàn tất khi chưa thay các nguồn này.
+Biên bản lưu kết quả kiểm thử ở thời điểm ghi nhận. FE đã gỡ Prisma/MySQL và đang chờ nối API Java.
 
 ## Kết quả xác minh ngày 30/11/2026
 

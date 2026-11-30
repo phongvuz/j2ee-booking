@@ -3,7 +3,6 @@ import type { TripSearchParams } from "@/types";
 import { resolveLocationName } from "@/lib/trip-display";
 import Link from "next/link";
 import TripListWithFilter from "@/components/trips/TripFilter";
-import { queryPublicTrips } from "@/services/tripService";
 import { parsePublicTripFilters } from "@/lib/public-trip-search";
 
 
@@ -19,21 +18,6 @@ export default async function TripsPage({
   const fromCity = resolveLocationName(fromQuery);
   const toCity = resolveLocationName(toQuery);
 
-  const { data: trips, pagination } = await queryPublicTrips({
-    fromCity,
-    toCity,
-    date: filters.date,
-    times: filters.times,
-    vehicles: filters.vehicles,
-    page: filters.page,
-  });
-  if (process.env.NODE_ENV === "development") {
-    console.info("[TripsPage/server] queryPublicTrips completed", {
-      pid: process.pid,
-      rows: trips.length,
-      total: pagination.total,
-    });
-  }
   return (
     <div className="bg-gray-100 min-h-screen py-8">
       <div className="max-w-7xl mx-auto px-4">
@@ -62,7 +46,8 @@ export default async function TripsPage({
           </Link>
         </div>
 
-        <TripListWithFilter initialTrips={trips} filters={filters} pagination={pagination} />
+        <TripListWithFilter initialTrips={[]} filters={filters} pagination={{ page: 1, limit: 20, total: 0, totalPages: 0 }}
+          emptyMessage="Dữ liệu chuyến xe chưa được kết nối." />
       </div>
     </div>
   );

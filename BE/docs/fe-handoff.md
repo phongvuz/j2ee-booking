@@ -2,15 +2,12 @@
 
 ## Phạm vi và nguồn dữ liệu
 
-Lệnh npm ở gốc repo chạy **FE/**. Repo còn bản **FE/frontend/** với trang `/admin`,
-Dashboard, nhân viên, thanh toán và tài khoản phong phú hơn. Chọn một bản làm ứng dụng
-đích khi chuyển; không sửa một bản rồi coi bản còn lại đã được chuyển.
-Hiện các luồng Prisma vẫn chạy MySQL; chưa bật chuyển một phần sang Spring.
+Lệnh npm ở gốc repo chạy **FE/frontend/**. Ứng dụng giữ giao diện khách và quản trị.
+Prisma/MySQL và các route handler cũ đã được gỡ. Bảng dưới lưu hợp đồng để nối API Spring.
 
 Backend B cung cấp Trips/Buses/Employees/Dashboard và làm đầu mối Compose, hợp đồng
 và kiểm thử tích hợp. Booking/Orders A sở hữu đơn, ghế đã đặt và tiền đã chốt.
-Spring đang dùng chung PostgreSQL cho khóa giao dịch; Prisma không được ghi vào một
-bản dữ liệu MySQL riêng trong khi cùng luồng đặt vé đọc Spring.
+Spring dùng chung PostgreSQL cho khóa giao dịch giữa các service.
 
 ## Quy ước đã chốt cho adapter BFF
 
@@ -56,11 +53,11 @@ Không sửa checksum Flyway/migration Prisma đã chạy. Chưa chạy nhập/c
 | `/api/employees`, chi tiết/trạng thái | `/employees/search`, `/employees/{id}`, PATCH status; map hồ sơ và enum |
 | `/api/admin/stats` | `/dashboard/stats`; map số liệu ngày/tháng sang revenueToday/revenueThisMonth, tự tính growth từ các kỳ so sánh |
 | `/api/bookings`, `/api/admin/orders` | A: `/api/v1/orders`; một đơn Spring chứa nhiều ghế, FE hiện có các dòng vé gom PNR |
-| `/api/admin/orders/[id]/payment` | A: pay và chứng từ hoàn; FE hiện có sổ giao dịch chi tiết, cần hợp đồng ledger trước khi đổi màn thanh toán |
+| `/api/admin/orders/[id]/payment` | Booking có API `counter-payments` và xác nhận hoàn từng vé. Màn sổ giao dịch cần API ledger. |
 | `/api/trips/[id]/holds`, `/api/seats/hold` | `/api/trips/{id}/holds/{seat}`; chuyển mã ghế và quản lý ownerToken ở BFF |
 | `/api/trips/[id]/availability` | Booked seats của A cộng holds; chưa có snapshot holds công khai của Spring, cần BFF/API snapshot trước khi chuyển realtime |
-| `/api/trips/[id]/seat-events`, `/stream` | FE hiện giữ lựa chọn/SSE trong tiến trình và DB; chuyển nguồn sự kiện/snapshot cùng với holds/orders, không chỉ đổi GET tìm chuyến |
-| `/api/trips/locations` | FE/frontend lấy Prisma; cần danh mục tuyến hoặc cấu hình tuyến dùng chung trước khi bỏ Prisma |
+| `/api/trips/[id]/seat-events`, `/stream` | Cần nguồn sự kiện và snapshot mới cùng hợp đồng giữ ghế, đặt vé. |
+| `/api/trips/locations` | Cần API danh mục tuyến hoặc cấu hình tuyến dùng chung |
 | `/api/auth/*`, `/api/users/*`, `/api/customer/profile` | Auth/User nằm ngoài API B; cần ánh xạ phiên cookie sang JWT và userId do Auth/A cung cấp |
 
 Bản `FE/frontend` còn lọc `maxPrice/minSeats` và tùy chọn sort ở các bảng. Spring
@@ -70,20 +67,14 @@ không lọc riêng một trang rồi coi `totalElements` là tổng đã lọc.
 chuyến/trạng thái trong bảng quản trị cũng cần API tổng hợp riêng, không cộng dữ liệu
 của một trang để giả thành thống kê toàn hệ thống.
 
-Các truy vấn Prisma trực tiếp cần thay cả ở server page:
+Các trang cần dữ liệu từ API mới:
 
-- Cả hai bản: `app/(client)/trips/[id]/page.tsx` và `app/lab/nextjs/[id]/page.tsx`.
-- Bản `FE/frontend`: thêm `app/(client)/bookings/page.tsx`, `profile/page.tsx`,
-  `success/page.tsx`, `app/admin/payments/page.tsx`.
-- `FE/services/{trip,bus,order,booking,seat}Service.ts` vẫn dùng Prisma.
-- `FE/frontend/services/` còn `employeeService`, `dashboardService`, `userService`,
-  `paymentService`, `bookingFinanceService`, `bookingExpiryService` dùng Prisma.
-- Route auth/login, auth/register, customer/profile, dispatch, locations, holds,
-  seat-events/stream cũng có truy vấn trực tiếp; không chỉ thay service mà bỏ qua route.
+- `app/(client)/trips/[id]/page.tsx` và `app/(client)/success/page.tsx`.
+- `app/(client)/bookings/page.tsx`, `app/(client)/profile/page.tsx` và `app/admin/payments/page.tsx`.
 
 ## Thứ tự chuyển và kiểm tra
 
-1. Chọn FE đích, dịch vụ Auth và hoàn thành ánh xạ ID trên database thử.
+1. Chọn dịch vụ Auth và hoàn thành ánh xạ ID trên database thử nếu có dữ liệu cần nhập.
 2. Viết adapter server có timeout, giữ HTTP status và không cache trạng thái ghế.
    JWT chỉ ở server; không dùng `NEXT_PUBLIC_*` để lưu token. BFF kiểm quyền khách
    trước khi sử dụng JWT có quyền gọi API Orders.
@@ -95,6 +86,3 @@ Các truy vấn Prisma trực tiếp cần thay cả ở server page:
    `ticketsSold` đếm ghế, FE hiện đếm RECEIPT ở Dashboard; thống nhất dùng số ghế bán.
 5. Chạy lại bộ `BE/tests/integration.cjs`, test FE và hai phiên khách cùng chọn một ghế.
    Xác nhận 401/403, 409, 503 đều hiển thị được và server page không đọc MySQL cũ.
-
-Đây là các phụ thuộc được phát hiện khi đối chiếu, không phải tuyên bố FE đã chuyển
-xong. Không bật cơ chế chuyển nửa luồng trong repo hiện tại.

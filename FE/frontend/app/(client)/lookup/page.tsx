@@ -66,7 +66,9 @@ export default function Lookup() {
       </div>
 
       <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100 mb-8">
-        <form onSubmit={handleSearch} className="flex flex-col gap-4">
+        <p className="mb-4 text-sm text-gray-600">Tra cứu vé đang chờ kết nối backend.</p>
+        <form onSubmit={handleSearch}>
+          <fieldset disabled className="flex flex-col gap-4">
           <div>
             <label htmlFor="lookup-pnr" className="mb-1 block text-sm font-semibold text-gray-700">Mã đặt chỗ (PNR)</label>
             <input
@@ -108,6 +110,7 @@ export default function Lookup() {
           >
             {isLoading ? "Đang tra cứu..." : "Tra cứu"}
           </button>
+          </fieldset>
         </form>
       </div>
 

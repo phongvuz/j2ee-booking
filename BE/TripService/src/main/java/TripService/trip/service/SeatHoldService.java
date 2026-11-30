@@ -40,7 +40,9 @@ public class SeatHoldService {
             throw new BusinessConflictException("Trip is not bookable.");
         }
         if (!TripSeats.contains(trip.getBus(), seat)) throw new InvalidRequestException("Unknown seat on this bus.");
-        boolean booked = db.sql("SELECT EXISTS (SELECT 1 FROM order_seats WHERE trip_id = ? AND seat_code = ?)")
+        boolean booked = db.sql("""
+                SELECT EXISTS (SELECT 1 FROM order_seats WHERE trip_id = ? AND seat_code = ? AND status <> 'CANCELLED')
+                """)
                 .params(id, seat).query(Boolean.class).single();
         if (booked) throw new BusinessConflictException("Seat is already booked.");
 
