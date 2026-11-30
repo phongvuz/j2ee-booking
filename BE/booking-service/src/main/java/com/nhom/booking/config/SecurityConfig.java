@@ -57,13 +57,16 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/trips/*/booked-seats", ORDERS + "/search").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn", "/api/v1/payments/vnpay/return").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay").permitAll()
                         .requestMatchers(HttpMethod.POST, ORDERS).permitAll()
                         .requestMatchers(HttpMethod.GET, ORDERS + "/mine").hasRole("CLIENT")
                         .requestMatchers(HttpMethod.GET, ORDERS).hasRole("STAFF")
                         .requestMatchers(HttpMethod.GET, ORDERS + "/{id}").hasAnyRole("CLIENT", "STAFF")
                         .requestMatchers(HttpMethod.DELETE, ORDERS + "/{id}").hasAnyRole("CLIENT", "STAFF")
                         .requestMatchers(HttpMethod.PUT, ORDERS + "/{id}").hasRole("STAFF")
-                        .requestMatchers(HttpMethod.PATCH, ORDERS + "/{id}/pay").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.POST, ORDERS + "/{id}/counter-payments").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/review").hasRole("STAFF")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();

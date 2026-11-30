@@ -18,7 +18,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -95,11 +94,6 @@ public class OrderController {
                                                 @Valid @RequestBody OrderUpdateRequest request,
                                                 JwtAuthenticationToken session) {
         return ResponseEntity.ok(orderService.update(id, request, staffSubject(session)));
-    }
-
-    @PatchMapping("/{id}/pay")
-    public ResponseEntity<OrderDTO> payOrder(@PathVariable Long id, JwtAuthenticationToken session) {
-        return ResponseEntity.ok(orderService.pay(id, staffSubject(session)));
     }
 
     @DeleteMapping("/{id}")

@@ -5,11 +5,13 @@ import com.nhom.booking.dtos.common.PageResponse;
 import com.nhom.booking.dtos.order.OrderCreateRequest;
 import com.nhom.booking.dtos.order.OrderDTO;
 import com.nhom.booking.dtos.order.OrderUpdateRequest;
+import com.nhom.booking.dtos.payment.VnpayIpnResponse;
+import com.nhom.booking.entities.PaymentMethod;
 import com.nhom.booking.exception.DuplicateResourceException;
-import com.nhom.booking.exception.InvalidStateException;
 import com.nhom.booking.exception.ResourceNotFoundException;
 import com.nhom.booking.interfaces.order.IOrder;
 import com.nhom.booking.services.order.BookingLookupLimit;
+import com.nhom.booking.services.payment.PaymentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -29,6 +31,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -38,7 +41,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(OrderController.class)
+@WebMvcTest({OrderController.class, PaymentController.class})
 @Import({SecurityConfig.class, BookingLookupLimit.class})
 class OrderControllerTest {
 
@@ -58,6 +61,8 @@ class OrderControllerTest {
 
     @MockitoBean
     private IOrder orderService;
+    @MockitoBean
+    private PaymentService paymentService;
     @MockitoBean
     private JwtDecoder decoder;
 
@@ -113,7 +118,7 @@ class OrderControllerTest {
         mockMvc.perform(get("/api/v1/orders/1")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/orders/mine")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, CLIENT)).andExpect(status().isForbidden());
-        mockMvc.perform(patch("/api/v1/orders/1/pay").header(HttpHeaders.AUTHORIZATION, CLIENT)).andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/v1/orders/1/pay").header(HttpHeaders.AUTHORIZATION, STAFF)).andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, "Bearer invalid")
                         .contentType(MediaType.APPLICATION_JSON).content(VALID_CREATE_BODY)).andExpect(status().isUnauthorized());
 
@@ -225,7 +230,7 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.message").value("Ghế đã có người đặt: 1B1"));
     }
 
-    // ---------------- SỬA / THANH TOÁN / HỦY ----------------
+    // ---------------- SỬA / THU TẠI QUẦY / HỦY ----------------
 
     @Test
     void shouldUpdateOrder() throws Exception {
@@ -245,22 +250,29 @@ class OrderControllerTest {
     }
 
     @Test
-    void shouldPayOrder() throws Exception {
+    void shouldRecordCounterPaymentWithStaffIdentityFromJwt() throws Exception {
         OrderDTO dto = new OrderDTO();
         dto.setId(1L);
-        when(orderService.pay(1L, "employee-5")).thenReturn(dto);
+        when(paymentService.recordCounterPayment(1L, PaymentMethod.CASH, "employee-5")).thenReturn(dto);
+        String body = "{\"method\":\"CASH\",\"staffSubject\":\"ignored\"}";
 
-        mockMvc.perform(patch("/api/v1/orders/1/pay").header(HttpHeaders.AUTHORIZATION, STAFF))
+        mockMvc.perform(post("/api/v1/orders/1/counter-payments").header(HttpHeaders.AUTHORIZATION, CLIENT)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/orders/1/counter-payments").header(HttpHeaders.AUTHORIZATION, STAFF)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(1));
+                .andExpect(jsonPath("$.data.id").value(1));
     }
 
     @Test
-    void shouldReturn409WhenPayingCancelledOrder() throws Exception {
-        when(orderService.pay(2L, "employee-5")).thenThrow(new InvalidStateException("Đơn đã hủy"));
-
-        mockMvc.perform(patch("/api/v1/orders/2/pay").header(HttpHeaders.AUTHORIZATION, STAFF))
-                .andExpect(status().isConflict());
+    void shouldReturnProviderResponseAndIgnoreBrowserReturn() throws Exception {
+        when(paymentService.receiveIpn(any())).thenReturn(VnpayIpnResponse.INVALID_SIGNATURE);
+        mockMvc.perform(get("/api/v1/payments/vnpay/return").param("vnp_ResponseCode", "00"))
+                .andExpect(status().isOk());
+        verifyNoInteractions(paymentService);
+        mockMvc.perform(get("/api/v1/payments/vnpay/ipn"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.RspCode").value("97"));
     }
 
     @Test

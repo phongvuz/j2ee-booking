@@ -3,39 +3,24 @@ package com.nhom.booking.mappers;
 import com.nhom.booking.dtos.order.OrderDTO;
 import com.nhom.booking.entities.Order;
 import com.nhom.booking.entities.OrderSeat;
-import com.nhom.booking.entities.Trip;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 
 import java.util.List;
 
-public final class OrderMapper {
+@Mapper(componentModel = "spring")
+public interface OrderMapper {
 
-    private OrderMapper() {
-    }
+    @Mapping(target = "userId", source = "user.id")
+    @Mapping(target = "tripId", source = "trip.id")
+    @Mapping(target = "tripCode", source = "trip.tripCode")
+    @Mapping(target = "departure", source = "trip.departure")
+    @Mapping(target = "destination", source = "trip.destination")
+    @Mapping(target = "departureDate", source = "trip.departureDate")
+    @Mapping(target = "departureTime", source = "trip.departureTime")
+    OrderDTO toDTO(Order order);
 
-    /** Gọi trong transaction của service (vì trip, user, seats là lazy). */
-    public static OrderDTO toDTO(Order order) {
-        Trip trip = order.getTrip();
-        List<String> seatCodes = order.getSeats().stream()
-                .map(OrderSeat::getSeatCode)
-                .sorted()
-                .toList();
-
-        return OrderDTO.builder()
-                .id(order.getId())
-                .pnrCode(order.getPnrCode())
-                .customerName(order.getCustomerName())
-                .customerPhone(order.getCustomerPhone())
-                .userId(order.getUser() == null ? null : order.getUser().getId())
-                .tripId(trip.getId())
-                .tripCode(trip.getTripCode())
-                .departure(trip.getDeparture())
-                .destination(trip.getDestination())
-                .departureDate(trip.getDepartureDate())
-                .departureTime(trip.getDepartureTime())
-                .seats(seatCodes)
-                .totalPrice(order.getTotalPrice())
-                .status(order.getStatus())
-                .bookingDate(order.getBookingDate())
-                .build();
+    default List<String> seatCodes(List<OrderSeat> seats) {
+        return seats.stream().map(OrderSeat::getSeatCode).sorted().toList();
     }
 }

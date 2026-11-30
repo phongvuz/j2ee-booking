@@ -71,12 +71,16 @@ Tra cứu nhận số `0` hoặc `+84` và đối chiếu ở cùng dạng. PNR 
 | GET | `/{id}` | Chi tiết đơn | Chủ đơn, STAFF hoặc ADMIN |
 | POST | `/` | Đặt vé (`tripId`, `customerName`, `customerPhone`, `seats`) | Khách vãng lai hoặc phiên hợp lệ |
 | PUT | `/{id}` | Sửa tên, số điện thoại khách | STAFF hoặc ADMIN |
-| PATCH | `/{id}/pay` | Xác nhận thanh toán (PENDING → PAID) | STAFF hoặc ADMIN |
+| POST | `/{id}/counter-payments` | Ghi nhận khoản đã thu tại quầy | STAFF hoặc ADMIN |
 | DELETE | `/{id}` | Hủy đơn và trả ghế | Chủ đơn, STAFF hoặc ADMIN |
 
-- Đơn `PENDING` quá `app.order.pending-timeout-minutes` (mặc định 15 phút) sẽ tự hủy, ghế được trả lại.
+- Đơn `PENDING` được tự hủy khi đến `expiresAt`. Hạn là 15 phút sau khi đặt hoặc giờ khởi hành, tùy mốc nào đến trước.
 - Chống đặt trùng ghế: khóa dòng chuyến + `UNIQUE (trip_id, seat_code)` trong database.
 - `Trip`, `User`, `TripRepository`, `UserRepository` hiện là **bản tạm** của module Order, thay bằng bản của người phụ trách khi họ push.
 
 - `GET /api/v1/trips/{tripId}/booked-seats` (công khai): ghế đã có người đặt của chuyến, dạng `{ "tripId": 3, "bookedSeats": ["1A1"] }`. Frontend dùng để tô xám ghế. `tripId` là **id số trong DB**, không phải mã chuyến `VN03`.
 - Mã ghế: `<tầng><hàng><số>`, vd `1A1` = tầng dưới, hàng A, ghế 1 (frontend hiển thị `A1` trong khối "Tầng Dưới").
+
+## A4 · VNPay Sandbox và email vé
+
+Xem cấu hình, API và cách đọc code theo sáu chương trong [A4-VNPAY.md](A4-VNPAY.md).

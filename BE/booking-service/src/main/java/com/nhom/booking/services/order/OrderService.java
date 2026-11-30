@@ -21,6 +21,7 @@ import com.nhom.booking.repositories.TripRepository;
 import com.nhom.booking.repositories.UserRepository;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -31,7 +32,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +52,11 @@ public class OrderService implements IOrder {
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
     private final PnrGenerator pnrGenerator;
+    private final OrderMapper orderMapper;
+    private final Clock clock;
+
+    @Value("${app.order.pending-timeout-minutes:15}")
+    private int paymentTimeoutMinutes = 15;
 
     // =====================================================================
     // ĐỌC
@@ -59,7 +68,7 @@ public class OrderService implements IOrder {
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> orderNotFound(id));
         checkOwner(order, ownerId);
-        return OrderMapper.toDTO(order);
+        return orderMapper.toDTO(order);
     }
 
     @Override
@@ -88,7 +97,7 @@ public class OrderService implements IOrder {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        Page<OrderDTO> result = orderRepository.findAll(spec, pageable).map(OrderMapper::toDTO);
+        Page<OrderDTO> result = orderRepository.findAll(spec, pageable).map(orderMapper::toDTO);
         return PageResponse.from(result);
     }
 
@@ -102,7 +111,7 @@ public class OrderService implements IOrder {
         Order order = orderRepository
                 .findByPnrCodeIgnoreCaseAndCustomerPhone(pnr.trim(), normalizedPhone)
                 .orElseThrow(this::lookupNotFound);
-        OrderDTO result = OrderMapper.toDTO(order);
+        OrderDTO result = orderMapper.toDTO(order);
         result.setUserId(null);
         return result;
     }
@@ -146,8 +155,10 @@ public class OrderService implements IOrder {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy chuyến xe với id: " + request.getTripId()));
 
-        LocalDateTime departureTime = LocalDateTime.of(trip.getDepartureDate(), trip.getDepartureTime());
-        if (!departureTime.isAfter(LocalDateTime.now())) {
+        Instant now = clock.instant();
+        Instant departureTime = LocalDateTime.of(trip.getDepartureDate(), trip.getDepartureTime())
+                .atZone(clock.getZone()).toInstant();
+        if (!departureTime.isAfter(now)) {
             throw new IllegalArgumentException("Chuyến xe đã khởi hành, không thể đặt vé");
         }
 
@@ -166,12 +177,19 @@ public class OrderService implements IOrder {
         order.setPnrCode(generateUniquePnr());
         order.setCustomerName(request.getCustomerName().trim());
         order.setCustomerPhone(requirePhone(request.getCustomerPhone()));
+        String email = request.getCustomerEmail();
+        if (email != null && !email.isBlank()) {
+            order.setCustomerEmail(email.trim());
+        }
         order.setTrip(trip);
         order.setUser(user);
         order.setProcessedBy(staffSubject);
         order.setTotalPrice(trip.getPrice().multiply(BigDecimal.valueOf(seatCodes.size())));
         order.setStatus(OrderStatus.PENDING);
-        order.setBookingDate(LocalDateTime.now());
+        order.setBookingDate(LocalDateTime.ofInstant(now, clock.getZone()));
+        Instant paymentDeadline = now.plus(paymentTimeoutMinutes, ChronoUnit.MINUTES);
+        Instant expiresAt = departureTime.isBefore(paymentDeadline) ? departureTime : paymentDeadline;
+        order.setExpiresAt(expiresAt.truncatedTo(ChronoUnit.SECONDS));
 
         for (String code : seatCodes) {
             OrderSeat seat = new OrderSeat();
@@ -190,7 +208,7 @@ public class OrderService implements IOrder {
             throw new DuplicateResourceException("Ghế vừa có người đặt trước, vui lòng chọn ghế khác");
         }
 
-        return OrderMapper.toDTO(order);
+        return orderMapper.toDTO(order);
     }
 
     @Override
@@ -203,21 +221,7 @@ public class OrderService implements IOrder {
         order.setCustomerName(request.getCustomerName().trim());
         order.setCustomerPhone(requirePhone(request.getCustomerPhone()));
         order.setProcessedBy(staffSubject);
-        return OrderMapper.toDTO(order);
-    }
-
-    @Override
-    @Transactional
-    public OrderDTO pay(Long id, String staffSubject) {
-        Order order = getOrderForUpdate(id);
-        if (order.getStatus() != OrderStatus.PENDING) {
-            throw new InvalidStateException(
-                    "Chỉ đơn đang chờ thanh toán mới thanh toán được (trạng thái hiện tại: "
-                            + order.getStatus() + ")");
-        }
-        order.setStatus(OrderStatus.PAID);
-        order.setProcessedBy(staffSubject);
-        return OrderMapper.toDTO(order);
+        return orderMapper.toDTO(order);
     }
 
     @Override
@@ -240,9 +244,8 @@ public class OrderService implements IOrder {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Long> findExpiredOrderIds(int timeoutMinutes) {
-        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(timeoutMinutes);
-        return orderRepository.findIdsByStatusAndBookingDateBefore(OrderStatus.PENDING, cutoff);
+    public List<Long> findExpiredOrderIds() {
+        return orderRepository.findExpiredIds(OrderStatus.PENDING, clock.instant());
     }
 
     @Override
@@ -250,7 +253,7 @@ public class OrderService implements IOrder {
     public void expireOrder(Long id) {
         orderRepository.findByIdForUpdate(id).ifPresent(order -> {
             // đọc lại sau khi khóa: nếu vừa được thanh toán hoặc hủy thì bỏ qua
-            if (order.getStatus() == OrderStatus.PENDING) {
+            if (order.getStatus() == OrderStatus.PENDING && order.paymentExpiredAt(clock.instant())) {
                 cancelAndReleaseSeats(order);
             }
         });

@@ -33,16 +33,13 @@ public interface IOrder {
     /** Sửa tên và số điện thoại khách (không sửa được đơn đã hủy). */
     OrderDTO update(Long id, OrderUpdateRequest request, String staffSubject);
 
-    /** Xác nhận thanh toán: PENDING -> PAID. */
-    OrderDTO pay(Long id, String staffSubject);
-
     /** Hủy đơn (xóa mềm): đổi sang CANCELLED, trả ghế và cộng lại số ghế trống. */
     void cancel(Long id, Long ownerId, String staffSubject);
 
     // ---------- Tự hủy đơn quá hạn ----------
 
-    /** Id các đơn PENDING đã đặt quá số phút cho trước. */
-    List<Long> findExpiredOrderIds(int timeoutMinutes);
+    /** Id các đơn PENDING đã đến hạn thanh toán. */
+    List<Long> findExpiredOrderIds();
 
     /** Hủy một đơn quá hạn (bỏ qua nếu trong lúc đó đơn đã được thanh toán hoặc hủy). */
     void expireOrder(Long id);

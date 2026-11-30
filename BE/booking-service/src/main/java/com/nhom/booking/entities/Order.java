@@ -19,6 +19,7 @@ import lombok.Setter;
 import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +45,9 @@ public class Order {
     @Column(name = "customer_phone", nullable = false, length = 20)
     private String customerPhone;
 
+    @Column(name = "customer_email", length = 254)
+    private String customerEmail;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "trip_id", nullable = false)
     private Trip trip;
@@ -65,7 +69,14 @@ public class Order {
     @Column(name = "booking_date", nullable = false)
     private LocalDateTime bookingDate;
 
+    @Column(name = "expires_at", nullable = false)
+    private Instant expiresAt;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @BatchSize(size = 50)
     private List<OrderSeat> seats = new ArrayList<>();
+
+    public boolean paymentExpiredAt(Instant now) {
+        return !now.isBefore(expiresAt);
+    }
 }

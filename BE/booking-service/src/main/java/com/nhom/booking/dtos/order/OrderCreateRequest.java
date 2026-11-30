@@ -1,5 +1,6 @@
 package com.nhom.booking.dtos.order;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -25,6 +26,10 @@ public class OrderCreateRequest {
     @NotBlank(message = "Vui lòng nhập số điện thoại")
     @Pattern(regexp = "^(0|\\+84)\\d{9}$", message = "Số điện thoại không hợp lệ")
     private String customerPhone;
+
+    @Email(message = "Email không hợp lệ")
+    @Size(max = 254, message = "Email tối đa 254 ký tự")
+    private String customerEmail;
 
     @NotEmpty(message = "Vui lòng chọn ít nhất 1 ghế")
     @Size(max = 5, message = "Mỗi đơn đặt tối đa 5 ghế")

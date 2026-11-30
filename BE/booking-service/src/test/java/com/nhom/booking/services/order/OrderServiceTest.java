@@ -11,6 +11,7 @@ import com.nhom.booking.entities.User;
 import com.nhom.booking.exception.DuplicateResourceException;
 import com.nhom.booking.exception.InvalidStateException;
 import com.nhom.booking.exception.ResourceNotFoundException;
+import com.nhom.booking.mappers.OrderMapper;
 import com.nhom.booking.repositories.OrderRepository;
 import com.nhom.booking.repositories.OrderSeatRepository;
 import com.nhom.booking.repositories.TripRepository;
@@ -18,13 +19,17 @@ import com.nhom.booking.repositories.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mapstruct.factory.Mappers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,6 +57,10 @@ class OrderServiceTest {
     private UserRepository userRepository;
     @Mock
     private PnrGenerator pnrGenerator;
+    @Spy
+    private Clock clock = Clock.system(ZoneId.of("Asia/Ho_Chi_Minh"));
+    @Spy
+    private OrderMapper orderMapper = Mappers.getMapper(OrderMapper.class);
 
     @InjectMocks
     private OrderService orderService;
@@ -96,6 +105,7 @@ class OrderServiceTest {
         order.setUser(user);
         order.setTotalPrice(new BigDecimal("600000.00"));
         order.setStatus(status);
+        order.setExpiresAt(clock.instant().minusSeconds(60));
         for (String code : seatCodes) {
             OrderSeat seat = new OrderSeat();
             seat.setOrder(order);
@@ -161,8 +171,9 @@ class OrderServiceTest {
 
     @Test
     void lookupRequiresBothValuesAndReturnsSameErrorForBothMismatches() {
+        Order order = existingOrder(5L, OrderStatus.PENDING, "1A1");
         when(orderRepository.findByPnrCodeIgnoreCaseAndCustomerPhone("NHAXE-TEST01", "0901112223"))
-                .thenReturn(Optional.of(existingOrder(5L, OrderStatus.PENDING, "1A1")));
+                .thenReturn(Optional.of(order));
         OrderDTO result = orderService.lookup("NHAXE-TEST01", "+84901112223");
         assertEquals(5L, result.getId());
         assertEquals(null, result.getUserId());
@@ -218,28 +229,6 @@ class OrderServiceTest {
         verify(orderRepository, never()).saveAndFlush(any());
     }
 
-    // ---------------- THANH TOÁN ----------------
-
-    @Test
-    void payShouldMovePendingOrderToPaid() {
-        Order order = existingOrder(5L, OrderStatus.PENDING, "1A1", "1A2");
-        when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
-
-        OrderDTO dto = orderService.pay(5L, "staff-1");
-
-        assertEquals(OrderStatus.PAID, dto.getStatus());
-        assertEquals(OrderStatus.PAID, order.getStatus());
-        assertEquals("staff-1", order.getProcessedBy());
-    }
-
-    @Test
-    void payShouldFailWhenOrderIsNotPending() {
-        Order order = existingOrder(5L, OrderStatus.CANCELLED);
-        when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
-
-        assertThrows(InvalidStateException.class, () -> orderService.pay(5L, "staff-1"));
-    }
-
     // ---------------- HỦY ----------------
 
     @Test
@@ -288,6 +277,18 @@ class OrderServiceTest {
         orderService.expireOrder(7L);
 
         assertEquals(OrderStatus.PAID, order.getStatus());
+        verifyNoInteractions(tripRepository);
+    }
+
+    @Test
+    void expireShouldSkipPendingOrderBeforeItsDeadline() {
+        Order order = existingOrder(7L, OrderStatus.PENDING, "2B3");
+        order.setExpiresAt(clock.instant().plusSeconds(60));
+        when(orderRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(order));
+
+        orderService.expireOrder(7L);
+
+        assertEquals(OrderStatus.PENDING, order.getStatus());
         verifyNoInteractions(tripRepository);
     }
 

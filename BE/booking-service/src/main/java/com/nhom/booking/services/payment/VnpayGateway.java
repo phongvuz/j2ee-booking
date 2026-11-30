@@ -1,0 +1,102 @@
+package com.nhom.booking.services.payment;
+
+import com.nhom.booking.entities.VnpayAttempt;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.server.ResponseStatusException;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+@Component
+@RequiredArgsConstructor
+public class VnpayGateway {
+
+    private static final String SANDBOX_URL = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
+    static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("uuuuMMddHHmmss").withResolverStyle(ResolverStyle.STRICT);
+
+    private final VnpayProperties config;
+    private final Clock clock;
+
+    public String checkoutUrl(VnpayAttempt attempt, String pnr, String ipAddress, Instant now) {
+        requireConfiguration();
+        var fields = Map.ofEntries(
+                Map.entry("vnp_Version", "2.1.0"),
+                Map.entry("vnp_Command", "pay"),
+                Map.entry("vnp_TmnCode", config.tmnCode()),
+                Map.entry("vnp_Amount", Long.toString(attempt.getAmount())),
+                Map.entry("vnp_CreateDate", DATE_FORMAT.format(now.atZone(clock.getZone()))),
+                Map.entry("vnp_CurrCode", "VND"),
+                Map.entry("vnp_ExpireDate", DATE_FORMAT.format(attempt.getExpiresAt().atZone(clock.getZone()))),
+                Map.entry("vnp_IpAddr", ipAddress),
+                Map.entry("vnp_Locale", "vn"),
+                Map.entry("vnp_OrderInfo", "Thanh toan don " + pnr),
+                Map.entry("vnp_OrderType", "other"),
+                Map.entry("vnp_ReturnUrl", config.returnUrl().toASCIIString()),
+                Map.entry("vnp_TxnRef", attempt.getReference()));
+        String query = encodeFields(fields);
+        return SANDBOX_URL + "?" + query + "&vnp_SecureHash=" + HexFormat.of().formatHex(sign(query));
+    }
+
+    /** Trả các trường đã được xác thực, hoặc map rỗng nếu chữ ký hay mã merchant sai. */
+    public Map<String, String> verify(MultiValueMap<String, String> parameters) {
+        requireConfiguration();
+        Map<String, String> fields = new TreeMap<>();
+        for (var entry : parameters.entrySet()) {
+            if (!entry.getKey().startsWith("vnp_")) continue;
+            if (entry.getValue().size() != 1) return Map.of();
+            fields.put(entry.getKey(), entry.getValue().get(0));
+        }
+        String hash = fields.remove("vnp_SecureHash");
+        fields.remove("vnp_SecureHashType");
+        if (hash == null || !hash.matches("[0-9a-fA-F]{128}") || !config.tmnCode().equals(fields.get("vnp_TmnCode"))) {
+            return Map.of();
+        }
+        if (!MessageDigest.isEqual(sign(encodeFields(fields)), HexFormat.of().parseHex(hash))) {
+            return Map.of();
+        }
+        return fields;
+    }
+
+    private void requireConfiguration() {
+        if (config.tmnCode() == null || config.tmnCode().isBlank()
+                || config.hashSecret() == null || config.hashSecret().isBlank()
+                || config.returnUrl() == null || !"https".equalsIgnoreCase(config.returnUrl().getScheme())
+                || config.returnUrl().getHost() == null || config.returnUrl().getUserInfo() != null
+                || config.returnUrl().getFragment() != null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình VNPay Sandbox.");
+        }
+    }
+
+    private String encodeFields(Map<String, String> fields) {
+        return new TreeMap<>(fields).entrySet().stream()
+                .filter(field -> !field.getValue().isEmpty())
+                .map(field -> URLEncoder.encode(field.getKey(), StandardCharsets.UTF_8)
+                        + "=" + URLEncoder.encode(field.getValue(), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+    }
+
+    private byte[] sign(String query) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA512");
+            mac.init(new SecretKeySpec(config.hashSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
+            return mac.doFinal(query.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException("Không thể tạo chữ ký VNPay.", exception);
+        }
+    }
+}

@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,11 +37,13 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     @Query("select o from com.nhom.booking.entities.Order o where o.id = :id")
     Optional<Order> findByIdForUpdate(@Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from com.nhom.booking.entities.Order o where upper(o.pnrCode) = :pnr and o.customerPhone = :phone")
+    Optional<Order> findByLookupForUpdate(@Param("pnr") String pnr, @Param("phone") String phone);
+
     boolean existsByPnrCode(String pnrCode);
 
-    /** Id các đơn có trạng thái và thời điểm đặt trước mốc cho trước (dùng cho việc tự hủy đơn quá hạn). */
     @Query("select o.id from com.nhom.booking.entities.Order o "
-            + "where o.status = :status and o.bookingDate < :cutoff")
-    List<Long> findIdsByStatusAndBookingDateBefore(@Param("status") OrderStatus status,
-                                                   @Param("cutoff") LocalDateTime cutoff);
+            + "where o.status = :status and o.expiresAt <= :now order by o.expiresAt")
+    List<Long> findExpiredIds(@Param("status") OrderStatus status, @Param("now") Instant now);
 }
