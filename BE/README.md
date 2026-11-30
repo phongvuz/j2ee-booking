@@ -1,32 +1,34 @@
 # Backend Spring Boot
 
 Java 21+, Maven 3.9+, PostgreSQL 17+; bộ kiểm thử tích hợp cần Node.js 20+.
-Ba ứng dụng dùng chung một database PostgreSQL để giao dịch đặt vé và khóa phân công
-cùng nhìn thấy một dòng dữ liệu. Flyway của Booking sở hữu migration V1–V5.
+Bốn ứng dụng dùng chung một database PostgreSQL để giao dịch đặt vé và khóa phân công
+cùng nhìn thấy một dòng dữ liệu. Migration V1–V6 nằm tập trung tại Booking; Auth và Booking chạy chung lịch sử Flyway.
 
 ## Chạy cả hệ thống bằng Compose
 
 Từ thư mục `BE`:
 
 ```powershell
-docker compose --env-file .env.example -f compose.yaml up --build -d
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+# Điền AUTH_ADMIN_USERNAME/PASSWORD/EMAIL trong .env, rồi chạy:
+docker compose --env-file .env -f compose.yaml up --build -d
 docker compose -f compose.yaml ps
-$token = docker compose -f compose.yaml exec -T local-auth node local-auth.cjs token ADMIN
+$login = Invoke-RestMethod http://localhost:8090/api/auth/login -Method Post -ContentType 'application/json' -Body '{"username":"<admin>","password":"<mat-khau>"}'
+$token = $login.accessToken
 Invoke-RestMethod http://localhost:8082/dashboard/stats -Headers @{Authorization="Bearer $token"}
 ```
 
-Compose chờ PostgreSQL rồi Booking chạy Flyway xong mới khởi động Trips và Employees.
-`local-auth` là bộ phát khóa **chỉ dùng phát triển**, token có hạn 1 giờ, khóa đổi sau
-khi container khởi động lại. Không có endpoint phát token công khai. Khi triển khai,
-thay issuer/JWKS bằng dịch vụ Auth thật; không triển khai container thử nghiệm này.
-Không xóa volume khi nâng cấp database đang có dữ liệu.
+Compose chờ PostgreSQL, Auth chạy migration/phát JWKS rồi mới khởi động Booking,
+Trips và Employees. AuthService thật thay cho local-auth thử nghiệm. Đăng nhập mật khẩu
+hoạt động độc lập; bật Google bằng các biến môi trường trong [AuthService README](AuthService/README.md).
+Giữ volume database và auth_keys khi nâng cấp. Không có mật khẩu ADMIN mặc định.
 
 | Dịch vụ | Máy cá nhân | URL trong mạng Compose |
 | --- | --- | --- |
 | Trip + Bus | http://localhost:8080 | `http://trips:8080` |
 | Booking + Orders | http://localhost:8081 | `http://booking:8081` |
 | Employee + Dashboard | http://localhost:8082 | `http://employees:8082` |
-| JWKS thử nghiệm | http://localhost:8090/jwks.json | `http://local-auth:8090/jwks.json` |
+| Auth + JWKS | http://localhost:8090 | `http://auth:8090/.well-known/jwks.json` |
 | PostgreSQL | `localhost:5433`, DB/user `booking` | `postgres:5432` |
 
 Các cổng và mật khẩu phát triển có thể đổi trong `.env.example` hoặc file `.env` riêng.
@@ -51,23 +53,24 @@ $env:DASHBOARD_ORDERS_STATS_URL = 'http://localhost:8081/api/v1/orders/stats'
 $env:DASHBOARD_BUSES_STATS_URL = 'http://localhost:8080/api/buses/stats'
 ```
 
-Mở ba terminal đã nhận các biến trên, lần lượt chạy `mvn spring-boot:run` tại
-`booking-service`, `TripService`, `employee-service`. Cổng mặc định là 8081, 8080, 8082.
+Chạy AuthService theo README của nó; đặt issuer `http://localhost:8090` và JWKS URI
+`http://localhost:8090/.well-known/jwks.json` cho các service. Mở các terminal đã nhận
+biến môi trường, chạy `mvn spring-boot:run` tại AuthService, booking-service, TripService,
+employee-service. Cổng mặc định lần lượt là 8090, 8081, 8080, 8082.
 Booking cũng nhận `JWT_ISSUER`/`JWT_JWKS_URI` nếu muốn cấu hình độc lập.
 Không trộn database MySQL của FE với database PostgreSQL này.
 
 ## Xác thực giữa các dịch vụ
 
-JWT RS256 phải có `iss`, `sub`, `exp`, `aud` và `role: ADMIN`. Mỗi API kiểm audience
+JWT RS256 phải có `iss`, `sub`, `exp`, `aud` và `role` ADMIN/CLIENT; các endpoint quản trị yêu cầu ADMIN. Mỗi API kiểm audience
 của chính nó: `trip-service`, `employee-service`, `booking-service`.
 Dashboard chuyển tiếp JWT ADMIN đang gọi nó sang hai nguồn HTTP; vì vậy token cho
 Dashboard cần cả ba audience. Token chỉ có audience Employees vẫn vào được Employees
 nhưng Dashboard trả 503 khi nguồn từ chối token. Không tắt kiểm audience để ghép dịch vụ.
 
-Chỉ API tìm chuyến công khai, ghế đã đặt, tra cứu PNR + điện thoại và health của Booking
-không cần ADMIN. API ghi Orders hiện là hợp đồng cho BFF tin cậy: BFF phải kiểm phiên,
-quyền sở hữu và ánh xạ user trước khi gửi `userId`. Chưa cung cấp endpoint cho khách
-gửi trực tiếp JWT CLIENT để tự chỉ định user khác.
+Khách dùng JWT CLIENT gọi `/api/v1/customer/orders`; Booking lấy userId từ JWT và
+kiểm chủ đơn khi xem/hủy. `/api/v1/orders` là API quản trị. Tìm chuyến công khai,
+ghế đã đặt, tra cứu PNR + điện thoại và health vẫn giữ quyền công khai.
 
 ## Kiểm thử tích hợp
 
@@ -78,8 +81,8 @@ node BE/tests/integration.cjs
 ```
 
 Lệnh `node` trên chạy từ **gốc repo**. Nó tạo PostgreSQL mới trong
-`.local-integration/<thoi-diem>/`, dùng cổng trống, build/test ba service, khởi động
-các JAR thật và ký JWT thử bằng khóa RSA mới. Không dùng database ứng dụng.
+`.local-integration/<thoi-diem>/`, dùng cổng trống, build/test bốn service, khởi động
+các JAR thật và đăng nhập qua AuthService thật; OIDC provider thử nghiệm kiểm toàn bộ callback Google. Không dùng database ứng dụng.
 Khi kết thúc, script dừng các service và PostgreSQL; giữ log/database thử để đối chiếu.
 `--no-build` dùng JAR đã build khi chỉ cần chạy lại bộ HTTP.
 
@@ -96,6 +99,7 @@ Các câu SQL ở `DispatchService` dùng khóa `FOR UPDATE` trên xe rồi nhâ
 khi kiểm lịch. Employee và Bus cũng khóa chính những dòng đó trước khi đổi trạng thái.
 Vì thế hai request chạy đồng thời không thể cùng chấp nhận một phân công không hợp lệ.
 
+- [Đăng nhập và phân quyền](AuthService/README.md)
 - [Chuyến và xe](TripService/README.md)
 - [Đơn vé và thống kê Orders](booking-service/README.md)
 - [Nhân sự và Dashboard](employee-service/README.md)

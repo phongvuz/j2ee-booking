@@ -15,7 +15,6 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(name = "employees")
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Employee {
 
     @Id

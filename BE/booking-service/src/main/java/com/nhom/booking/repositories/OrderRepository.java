@@ -39,6 +39,16 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 
     boolean existsByPnrCode(String pnrCode);
 
+    @EntityGraph(attributePaths = {"trip", "user"})
+    Page<Order> findByUserId(Long userId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"trip", "user"})
+    Optional<Order> findByIdAndUserId(Long id, Long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from com.nhom.booking.entities.Order o where o.id = :id and o.user.id = :userId")
+    Optional<Order> findOwnedForUpdate(Long id, Long userId);
+
     /** Id các đơn có trạng thái và thời điểm đặt trước mốc cho trước (dùng cho việc tự hủy đơn quá hạn). */
     @Query("select o.id from com.nhom.booking.entities.Order o "
             + "where o.status = :status and o.bookingDate < :cutoff")

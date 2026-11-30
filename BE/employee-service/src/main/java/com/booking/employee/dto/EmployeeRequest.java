@@ -2,8 +2,15 @@ package com.booking.employee.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
 
-public record EmployeeRequest(String msnv, String name, String role, String phone, String email,
+public record EmployeeRequest(
+        @NotBlank @Pattern(regexp = "[^\\x00]{1,20}", message = "phải hợp lệ và tối đa 20 ký tự") String msnv,
+        @NotBlank @Pattern(regexp = "[^\\x00]{1,150}", message = "phải hợp lệ và tối đa 150 ký tự") String name,
+        @NotBlank @Pattern(regexp = "[^\\x00]{1,50}", message = "phải hợp lệ và tối đa 50 ký tự") String role,
+        @NotBlank @Pattern(regexp = "[^\\x00]{1,20}", message = "phải hợp lệ và tối đa 20 ký tự") String phone, String email,
         String department, String avatar, String identityCard, String address, java.time.LocalDate startDate) {
 
     public EmployeeRequest {

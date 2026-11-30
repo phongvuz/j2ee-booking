@@ -36,6 +36,7 @@ yarn-error.log*
 !/BE/booking-service/.env.example
 !/BE/.env.example
 .local-integration/
+.local-keys/
 
 # vercel
 .vercel

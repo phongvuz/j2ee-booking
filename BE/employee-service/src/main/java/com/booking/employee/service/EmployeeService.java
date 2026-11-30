@@ -31,20 +31,19 @@ public class EmployeeService {
         return mapper.toResponse(find(id));
     }
 
-    public record EmployeePage(List<Employee> content, int page, int size, long totalElements, int totalPages) {}
+    public record EmployeePage(List<EmployeeResponse> content, int page, int size, long totalElements, int totalPages) {}
 
     public EmployeePage search(EmployeeStatus status, String role, String department, String search, int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phân trang không hợp lệ.");
         var result = employees.search(status, role.strip(), department.strip(), search.strip(), org.springframework.data.domain.PageRequest.of(
                 page, size, org.springframework.data.domain.Sort.by("id")));
-        return new EmployeePage(result.getContent(), page, size, result.getTotalElements(), result.getTotalPages());
+        return new EmployeePage(result.map(mapper::toResponse).getContent(), page, size, result.getTotalElements(), result.getTotalPages());
     }
 
     public List<String> onLeaveNames() {
         return employees.findTop3ByStatusOrderById(EmployeeStatus.ON_LEAVE).stream().map(Employee::getName).toList();
     }
 
-    public Employee get(Long id) { return employees.findById(id).orElseThrow(EmployeeService::notFound); }
 
     public Headcount headcount() {
         var totals = new EnumMap<EmployeeStatus, Long>(EmployeeStatus.class);
@@ -63,15 +62,16 @@ public class EmployeeService {
                 && driverRole(role);
     }
 
-    public Employee create(EmployeeRequest request) {
+    public EmployeeResponse create(EmployeeRequest request) {
         request.validate();
         var employee = new Employee(request.msnv(), request.name(), request.role(), request.phone());
         applyDetails(employee, request);
-        return save(employee);
+        return mapper.toResponse(save(employee));
     }
 
     @Transactional
     public EmployeeResponse update(Long id, EmployeeRequest request) {
+        request.validate();
         Employee employee = findForUpdate(id);
         if (!driverRole(request.role())) requireUnassigned(id);
         applyDetails(employee, request);
@@ -95,11 +95,8 @@ public class EmployeeService {
         if (employee.getStatus() == EmployeeStatus.RESIGNED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Nhân viên đã nghỉ việc.");
         }
-<<<<<<< HEAD
-        if ("ON_LEAVE".equals(status)) requireUnassigned(id);
-        employee.updateWorkStatus(EmployeeStatus.valueOf(status));
-        return employee;
-=======
+        if (status == EmployeeStatus.ON_LEAVE) requireUnassigned(id);
+        employee.updateWorkStatus(status);
         return mapper.toResponse(employee);
     }
 
@@ -117,6 +114,12 @@ public class EmployeeService {
 
     private Employee findForUpdate(Long id) {
         return employees.findOneById(id).orElseThrow(EmployeeService::notFound);
+    }
+
+    private Employee find(Long id) { return employees.findById(id).orElseThrow(EmployeeService::notFound); }
+
+    private boolean driverRole(String role) {
+        return role.strip().equalsIgnoreCase("Driver") || role.strip().equalsIgnoreCase("Tài xế");
     }
 
     private static ResponseStatusException notFound() {

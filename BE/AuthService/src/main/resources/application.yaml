@@ -1,0 +1,49 @@
+spring:
+  application:
+    name: AuthService
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/booking}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8090}
+  servlet:
+    session:
+      timeout: 5m
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${AUTH_SECURE_COOKIE:false}
+
+auth:
+  issuer: ${AUTH_ISSUER:http://localhost:8090}
+  public-url: ${AUTH_PUBLIC_URL:${auth.issuer}}
+  frontend-callback-url: ${AUTH_FRONTEND_CALLBACK_URL:http://localhost:3000/auth/callback}
+  allowed-origins: ${AUTH_ALLOWED_ORIGINS:http://localhost:3000}
+  key-file: ${AUTH_KEY_FILE:.local-keys/auth-rsa.json}
+  access-token-seconds: ${AUTH_ACCESS_TOKEN_SECONDS:900}
+  refresh-token-days: ${AUTH_REFRESH_TOKEN_DAYS:30}
+  bootstrap:
+    username: ${AUTH_ADMIN_USERNAME:}
+    password: ${AUTH_ADMIN_PASSWORD:}
+    email: ${AUTH_ADMIN_EMAIL:}
+  google:
+    enabled: ${GOOGLE_LOGIN_ENABLED:false}
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${auth.public-url}/login/oauth2/code/google
+    issuer: https://accounts.google.com
+    authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+    token-uri: https://oauth2.googleapis.com/token
+    jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+    user-info-uri: https://openidconnect.googleapis.com/v1/userinfo

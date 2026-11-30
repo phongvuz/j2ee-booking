@@ -32,14 +32,18 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain bookingSecurity(HttpSecurity http) throws Exception {
         var converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(jwt -> "ADMIN".equals(jwt.getClaims().get("role"))
-                ? List.of(new SimpleGrantedAuthority("ROLE_ADMIN")) : List.of());
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+            String role = jwt.getClaimAsString("role");
+            return List.of("ADMIN", "CLIENT").contains(role == null ? "" : role)
+                    ? List.of(new SimpleGrantedAuthority("ROLE_" + role)) : List.of();
+        });
         return http.csrf(AbstractHttpConfigurer::disable).cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders/search", "/api/v1/trips/*/booked-seats").permitAll()
+                        .requestMatchers("/api/v1/customer/orders", "/api/v1/customer/orders/**").hasAnyRole("ADMIN", "CLIENT")
                         .requestMatchers("/api/v1/orders", "/api/v1/orders/**").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth

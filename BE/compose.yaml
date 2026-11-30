@@ -1,12 +1,12 @@
 name: j2ee-backend
 
 x-jwt: &jwt
-  JWT_ISSUER: http://local-auth:8090
-  JWT_JWKS_URI: http://local-auth:8090/jwks.json
-  TRIP_JWT_ISSUER: http://local-auth:8090
-  TRIP_JWT_JWKS_URI: http://local-auth:8090/jwks.json
-  EMPLOYEE_JWT_ISSUER: http://local-auth:8090
-  EMPLOYEE_JWT_JWKS_URI: http://local-auth:8090/jwks.json
+  JWT_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
+  JWT_JWKS_URI: http://auth:8090/.well-known/jwks.json
+  TRIP_JWT_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
+  TRIP_JWT_JWKS_URI: http://auth:8090/.well-known/jwks.json
+  EMPLOYEE_JWT_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
+  EMPLOYEE_JWT_JWKS_URI: http://auth:8090/.well-known/jwks.json
 
 services:
   postgres:
@@ -24,22 +24,34 @@ services:
       timeout: 3s
       retries: 30
 
-  # Bộ phát khóa thử nghiệm; chỉ cấp token qua docker compose exec, không có API đăng nhập.
-  local-auth:
-    image: node:22-alpine
-    working_dir: /fixture
-    command: ["node", "local-auth.cjs"]
-    volumes: ["./tests/local-auth.cjs:/fixture/local-auth.cjs:ro"]
+  auth:
+    build: {context: ., args: {SERVICE: AuthService}}
+    volumes: ["auth_keys:/app/keys"]
     environment:
-      AUTH_HOST: 0.0.0.0
-      AUTH_PORT: 8090
-      JWT_ISSUER: http://local-auth:8090
+      SERVER_PORT: 8090
+      DB_URL: jdbc:postgresql://postgres:5432/booking
+      DB_USERNAME: booking
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
+      AUTH_KEY_FILE: /app/keys/auth-rsa.json
+      AUTH_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
+      AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost:8090}
+      AUTH_FRONTEND_CALLBACK_URL: ${AUTH_FRONTEND_CALLBACK_URL:-http://localhost:3000/auth/callback}
+      AUTH_SECURE_COOKIE: ${AUTH_SECURE_COOKIE:-false}
+      AUTH_ALLOWED_ORIGINS: ${AUTH_ALLOWED_ORIGINS:-http://localhost:3000}
+      AUTH_ADMIN_USERNAME: ${AUTH_ADMIN_USERNAME:-}
+      AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:-}
+      AUTH_ADMIN_EMAIL: ${AUTH_ADMIN_EMAIL:-}
+      GOOGLE_LOGIN_ENABLED: ${GOOGLE_LOGIN_ENABLED:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     ports: ["127.0.0.1:${AUTH_PORT:-8090}:8090"]
+    depends_on:
+      postgres: {condition: service_healthy}
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/jwks.json').then(r=>process.exit(r.ok?0:1))"]
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/8090"]
       interval: 3s
       timeout: 3s
-      retries: 20
+      retries: 60
 
   booking:
     build: {context: ., args: {SERVICE: booking-service}}
@@ -52,7 +64,7 @@ services:
     ports: ["127.0.0.1:${BOOKING_PORT:-8081}:8081"]
     depends_on:
       postgres: {condition: service_healthy}
-      local-auth: {condition: service_healthy}
+      auth: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/8081"]
       interval: 3s
@@ -85,3 +97,4 @@ services:
 
 volumes:
   booking_data:
+  auth_keys:

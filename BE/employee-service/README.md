@@ -3,6 +3,10 @@
 Chạy chung, cấu hình JWT/database và kiểm thử: [BE/README.md](../README.md).
 API nhân sự và Dashboard đều yêu cầu JWT ADMIN audience `employee-service`.
 
+Hồ sơ/danh sách nhân viên và Dashboard dùng envelope `{"data": ...}` theo DTO hiện tại;
+search/stats nhân viên giữ cấu trúc phân trang/tổng hợp riêng. Xác thực dùng
+[AuthService thật](../AuthService/README.md); CLIENT không được gọi API quản trị này.
+
 ## Nhân viên
 
 | Method | URL | Nội dung |

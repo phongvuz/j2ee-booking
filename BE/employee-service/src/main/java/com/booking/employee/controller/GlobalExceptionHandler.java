@@ -16,6 +16,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @Slf4j
 @RestControllerAdvice
+@org.springframework.core.annotation.Order(1)
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @Override

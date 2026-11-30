@@ -9,7 +9,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
-public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+@org.springframework.core.annotation.Order(0)
+public class ApiExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail duplicate(DataIntegrityViolationException failure) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Mã, email hoặc số điện thoại đã tồn tại hoặc dữ liệu đang được sử dụng.");

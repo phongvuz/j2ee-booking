@@ -1,5 +1,9 @@
 # Nghiệm thu B1–B6
 
+Cập nhật 01/12/2026: đã triển khai AuthService mật khẩu/Google và phân quyền khách
+theo chủ đơn. Kết quả **76 JUnit + 180 HTTP/đồng thời** tại
+[nghiệm thu AuthService](auth-acceptance.md); phần kết quả 30/11 bên dưới giữ lịch sử.
+
 | Bước | Phần triển khai | Minh chứng kiểm thử |
 | --- | --- | --- |
 | B1 | DTO công khai riêng; OPEN/còn ghế/chưa khởi hành; lọc tuyến/ngày Việt Nam/khung giờ/loại xe; JWT ADMIN ở quản trị | PublicTripSearchTests, TripServiceApiTests, integration.cjs |

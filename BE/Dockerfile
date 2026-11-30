@@ -8,5 +8,6 @@ FROM eclipse-temurin:21-jre
 ARG SERVICE
 WORKDIR /app
 COPY --from=build /workspace/${SERVICE}/target/*.jar /app/service.jar
+RUN mkdir -p /app/keys && chown 10001:0 /app/keys
 USER 10001
 ENTRYPOINT ["java", "-jar", "/app/service.jar"]

@@ -2,6 +2,7 @@ package com.booking.employee.controller;
 
 import com.booking.employee.dto.ApiResponse;
 import com.booking.employee.dto.EmployeeRequest;
+import com.booking.employee.dto.EmployeeResponse;
 import com.booking.employee.model.Employee;
 import com.booking.employee.model.EmployeeStatus;
 import com.booking.employee.service.EmployeeService;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 
 
@@ -57,9 +59,6 @@ public class EmployeeController {
 
     @GetMapping("/stats")
     public EmployeeService.Headcount stats() { return employees.headcount(); }
-
-    @GetMapping("/{id}")
-    public Employee get(@PathVariable Long id) { return employees.get(id); }
 
     @GetMapping("/{id}/driver-eligibility")
     public ApiResponse<DriverEligibility> driverEligibility(@PathVariable Long id) {

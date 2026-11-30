@@ -1,16 +1,17 @@
-/* Chạy ba service thật với PostgreSQL riêng. Chỉ dùng module có sẵn của Node.js.
+/* Chạy bốn service thật với PostgreSQL riêng. Chỉ dùng module có sẵn của Node.js.
  * node BE/tests/integration.cjs          : build + unit/API tests + integration
  * node BE/tests/integration.cjs --no-build : dùng các JAR đã build
  * PG_BIN trỏ tới thư mục chứa initdb/pg_ctl/psql nếu không nằm trong PATH.
  */
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { generateKeyPairSync, randomUUID, createPublicKey } = require('node:crypto');
-const { createServer } = require('node:http');
+const { generateKeyPairSync, randomUUID } = require('node:crypto');
 const { createServer: createTcpServer } = require('node:net');
-const { mkdirSync, openSync } = require('node:fs');
+const { mkdirSync, openSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { token } = require('./local-auth.cjs');
+const { createGoogleFixture } = require('./google-fixture.cjs');
+const { runAuthScenarios } = require('./auth-scenarios.cjs');
 
 const root = resolve(__dirname, '../..');
 const work = join(root, '.local-integration', new Date().toISOString().replace(/[:.]/g, '-'));
@@ -60,33 +61,43 @@ async function main() {
 
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const kid = randomUUID();
-  const keys = { keys: [{ ...createPublicKey(privateKey).export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' }] };
-  auth = createServer((req, res) => {
-    if (req.url !== '/jwks.json') return res.writeHead(404).end();
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(keys));
-  });
-  await new Promise(done => auth.listen(0, '127.0.0.1', done));
-  const issuer = `http://127.0.0.1:${auth.address().port}`;
+  const keyFile = join(work, 'auth-signing-key.json');
+  writeFileSync(keyFile, JSON.stringify({ ...privateKey.export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' }), { mode: 0o600 });
+  const google = await createGoogleFixture();
+  auth = google.server;
+  const ports = { auth: await freePort(), trips: await freePort(), booking: await freePort(), employees: await freePort() };
+  const base = name => `http://127.0.0.1:${ports[name]}`;
+  const issuer = base('auth');
   function jwt(role, audience = ['trip-service', 'employee-service', 'booking-service']) {
     return token(privateKey, kid, role, audience, issuer);
   }
-  const admin = jwt('ADMIN');
+  let admin = jwt('ADMIN');
+  const jwks = `${issuer}/.well-known/jwks.json`;
   const env = { ...process.env, DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
     SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`, DB_USERNAME: 'booking', DB_PASSWORD: '',
     DB_USERNAME_LOCAL: 'booking', DB_PASSWORD_LOCAL: '', TEST_DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
-    TEST_DB_USERNAME: 'booking', TEST_DB_PASSWORD: '', TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: `${issuer}/jwks.json`,
-    EMPLOYEE_JWT_ISSUER: issuer, EMPLOYEE_JWT_JWKS_URI: `${issuer}/jwks.json`, JWT_ISSUER: issuer, JWT_JWKS_URI: `${issuer}/jwks.json` };
+    TEST_DB_USERNAME: 'booking', TEST_DB_PASSWORD: '', TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: jwks,
+    EMPLOYEE_JWT_ISSUER: issuer, EMPLOYEE_JWT_JWKS_URI: jwks, JWT_ISSUER: issuer, JWT_JWKS_URI: jwks,
+    AUTH_ISSUER: issuer, AUTH_PUBLIC_URL: issuer, AUTH_KEY_FILE: keyFile,
+    AUTH_FRONTEND_CALLBACK_URL: `${google.origin}/frontend-callback`, GOOGLE_LOGIN_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'google-test-client', GOOGLE_CLIENT_SECRET: 'google-test-secret',
+    AUTH_GOOGLE_ISSUER: google.origin, AUTH_GOOGLE_AUTHORIZATION_URI: `${google.origin}/authorize`,
+    AUTH_GOOGLE_TOKEN_URI: `${google.origin}/token`, AUTH_GOOGLE_JWK_SET_URI: `${google.origin}/keys`,
+    AUTH_GOOGLE_USER_INFO_URI: `${google.origin}/userinfo`,
+    AUTH_ADMIN_USERNAME: 'integration-admin', AUTH_ADMIN_PASSWORD: 'Integration-admin-1234', AUTH_ADMIN_EMAIL: 'admin@example.test' };
   if (!process.argv.includes('--no-build')) {
-    for (const service of ['TripService', 'booking-service', 'employee-service']) {
+    for (const service of ['AuthService', 'TripService', 'booking-service', 'employee-service']) {
       console.log(`Build/test ${service}`);
       const log = openSync(join(work, `${service}-build.log`), 'w');
       const command = process.platform === 'win32' ? 'cmd.exe' : 'mvn';
-      const args = process.platform === 'win32' ? ['/d', '/s', '/c', 'mvn -B package'] : ['-B', 'package'];
-      await run(command, args, { cwd: join(root, 'BE', service), env, stdio: ['ignore', log, log] });
+      const serviceFolder = resolve(root, 'BE', service);
+      const buildFolder = resolve(serviceFolder, 'target');
+      assert.ok(buildFolder.startsWith(resolve(root, 'BE') + require('node:path').sep));
+      assert.equal(require('node:path').basename(buildFolder), 'target');
+      const args = process.platform === 'win32' ? ['/d', '/s', '/c', 'mvn -B clean package'] : ['-B', 'clean', 'package'];
+      await run(command, args, { cwd: serviceFolder, env, stdio: ['ignore', log, log] });
     }
   }
-  const ports = { trips: await freePort(), booking: await freePort(), employees: await freePort() };
-  const base = name => `http://127.0.0.1:${ports[name]}`;
   async function start(service, name, extra = {}) {
     const log = openSync(join(work, `${service}.log`), 'w');
     const child = spawn('java', ['-Xmx256m', '-jar', join(root, 'BE', service, 'target', service === 'booking-service' ? 'booking-0.0.1-SNAPSHOT.jar' : `${service}-0.0.1-SNAPSHOT.jar`)],
@@ -107,13 +118,34 @@ async function main() {
     const text = await response.text();
     assert.equal(response.status, expected, `${method} ${path}: ${text}`);
     checks++;
-    return text ? JSON.parse(text) : null;
+    const payload = text ? JSON.parse(text) : null;
+    return service === 'employees' && payload && 'data' in payload ? payload.data : payload;
   }
-  await start('booking-service', 'booking'); // Flyway sở hữu schema, phải hoàn tất trước hai service còn lại.
+  const authProcess = await start('AuthService', 'auth'); // Cùng thứ tự Compose: Auth chạy migration trước.
+  // Giữ users/ID/bootstrap; chỉ dọn dữ liệu xe/chuyến/đơn demo trong database thử này.
+  await sql('TRUNCATE order_seats, orders, trip_seat_holds, bus_employees, trips, buses, employees RESTART IDENTITY CASCADE');
+  await sql("INSERT INTO users(username,password_hash,role) VALUES ('integration-client','unused','CLIENT')");
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const response = await fetch(base('auth') + '/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: env.AUTH_ADMIN_USERNAME, password: env.AUTH_ADMIN_PASSWORD }) });
+    if (response.status === 200) { admin = (await response.json()).accessToken; break; }
+    if (attempt === 29) throw new Error('AuthService bootstrap did not become ready');
+    await sleep(250);
+  }
+  const bookingProcess = await start('booking-service', 'booking');
   await start('TripService', 'trips');
   await start('employee-service', 'employees', { DASHBOARD_ORDERS_STATS_URL: `${base('booking')}/api/v1/orders/stats`, DASHBOARD_BUSES_STATS_URL: `${base('trips')}/api/buses/stats` });
-  await sql('TRUNCATE order_seats, orders, trip_seat_holds, bus_employees, trips, buses, employees, users RESTART IDENTITY CASCADE');
-  await sql("INSERT INTO users(username,password_hash,role) VALUES ('integration-client','unused','CLIENT')");
+  const accounts = await runAuthScenarios({ request, base, sql, google });
+  console.log('Auth: persistent signing key and password login without Google configuration');
+  const keyBefore = await request('auth', 'GET', '/.well-known/jwks.json', undefined, 200, '');
+  await new Promise(done => { authProcess.once('exit', done); authProcess.kill(); });
+  await start('AuthService', 'auth', { GOOGLE_LOGIN_ENABLED: 'false', GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' });
+  assert.deepEqual(await request('auth', 'GET', '/.well-known/jwks.json', undefined, 200, ''), keyBefore);
+  assert.equal((await request('auth', 'GET', '/api/auth/providers', undefined, 200, '')).google, false);
+  await request('auth', 'GET', `/api/auth/google/start?codeChallenge=${'a'.repeat(43)}`, undefined, 503, '');
+  await request('auth', 'GET', '/api/auth/me', undefined, 200, accounts.alice.accessToken);
+  const passwordOnly = await request('auth', 'POST', '/api/auth/login', { username: env.AUTH_ADMIN_USERNAME, password: env.AUTH_ADMIN_PASSWORD }, 200, '');
+  admin = passwordOnly.accessToken;
   const driver = (n, role = 'Driver') => request('employees', 'POST', '/employees', { msnv: `EMP-${n}`, name: `Driver ${n}`, phone: `090${String(n).padStart(7, '0')}`, role, department: 'Điều hành', email: `driver${n}@example.test`, identityCard: `ID-${n}`, address: 'TP.HCM', startDate: '2026-01-01' }, 201);
   const bus = (n, seats = 22) => request('trips', 'POST', '/api/buses', { busCode: `BUS-${n}`, plateNumber: `51B-${n}`, type: 'Limousine', seatCount: seats, status: 'ACTIVE' }, 201);
   const d1 = await driver(1), d2 = await driver(2), b1 = await bus(1), b2 = await bus(2);
@@ -146,6 +178,23 @@ async function main() {
   await create(form('BUS-OVERLAP', b1, d2, '09:00', '11:00', 'OPEN'), 409);
   await create(form('DRIVER-OVERLAP', b2, d1, '09:00', '11:00', 'OPEN'), 409);
   const t2 = await create(form('T2', b1, d1, '10:00', '12:00', 'OPEN'));
+  console.log('Authorization: customer ownership, immutable userId, admin-only payment');
+  const customerOrder = await request('booking', 'POST', '/api/v1/customer/orders', {
+    tripId: t2.id, userId: accounts.bob.user.id, customerName: 'Alice', customerPhone: '0900000000', seats: ['1C1'],
+  }, 201, accounts.alice.accessToken);
+  assert.equal(customerOrder.userId, accounts.alice.user.id);
+  await request('booking', 'GET', `/api/v1/customer/orders/${customerOrder.id}`, undefined, 200, accounts.alice.accessToken);
+  await request('booking', 'GET', `/api/v1/customer/orders/${customerOrder.id}`, undefined, 404, accounts.bob.accessToken);
+  await request('booking', 'DELETE', `/api/v1/customer/orders/${customerOrder.id}`, undefined, 404, accounts.bob.accessToken);
+  await request('booking', 'PATCH', `/api/v1/orders/${customerOrder.id}/pay`, undefined, 403, accounts.alice.accessToken);
+  assert.equal((await request('booking', 'GET', '/api/v1/customer/orders', undefined, 200, accounts.alice.accessToken)).totalElements, 1);
+  assert.equal((await request('booking', 'GET', '/api/v1/customer/orders', undefined, 200, accounts.bob.accessToken)).totalElements, 0);
+  await request('booking', 'DELETE', `/api/v1/customer/orders/${customerOrder.id}`, undefined, 204, accounts.alice.accessToken);
+  const googleOrder = await request('booking', 'POST', '/api/v1/customer/orders', {
+    tripId: t2.id, customerName: 'Google User', customerPhone: '0900000000', seats: ['1C1'],
+  }, 201, accounts.googleUser.accessToken);
+  assert.equal(googleOrder.userId, accounts.googleUser.user.id);
+  await request('booking', 'DELETE', `/api/v1/customer/orders/${googleOrder.id}`, undefined, 204, accounts.googleUser.accessToken);
   const query = new URLSearchParams({ startsAt: `${day}T09:00:00+07:00`, endsAt: `${day}T10:00:00+07:00` });
   const drivers = await request('trips', 'GET', `/api/trips/drivers?${query}`);
   assert.match(drivers.find(d => d.driverId === d1.id).reason, /T1/);
@@ -250,7 +299,12 @@ async function main() {
     checks++;
   }
   console.log('B3: departure requires previous actual completion');
+  const lateCancellation = await request('booking', 'POST', '/api/v1/customer/orders', {
+    tripId: t2.id, customerName: 'Alice', customerPhone: '0900000000', seats: ['1C1'],
+  }, 201, accounts.alice.accessToken);
   await sql(`UPDATE trips SET departure_date = CURRENT_DATE - 1 WHERE id IN (${t1.id},${t2.id}); UPDATE trips SET status='DEPARTED', bus_id=${b1.id} WHERE id=${t1.id}`);
+  await request('booking', 'DELETE', `/api/v1/customer/orders/${lateCancellation.id}`, undefined, 409, accounts.alice.accessToken);
+  assert.equal((await request('booking', 'GET', `/api/v1/customer/orders/${lateCancellation.id}`, undefined, 200, accounts.alice.accessToken)).status, 'PENDING');
   await change(t2.id, 'DEPARTED', 409); // giờ kết thúc dự kiến đã qua vẫn phải xác nhận hoàn thành
   await change(t1.id, 'COMPLETED');
   await change(t2.id, 'DEPARTED');
@@ -266,7 +320,7 @@ async function main() {
     stdio: 'inherit',
   });
   // Nguồn thật bị mất: Dashboard phải trả 503, không biến lỗi thành số 0.
-  await new Promise(done => { children[0].once('exit', done); children[0].kill(); });
+  await new Promise(done => { bookingProcess.once('exit', done); bookingProcess.kill(); });
   await request('employees', 'GET', `/dashboard/stats?from=${paidDay}&to=${paidDay}`, undefined, 503);
   console.log(`PASS: ${checks} HTTP/concurrency checks; logs: ${work}`);
 }

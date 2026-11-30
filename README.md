@@ -11,6 +11,7 @@ j2ee-booking/
 │   └── package-lock.json
 ├── BE/                  # Backend độc lập
 │   ├── booking-service/ # Đơn vé, tiền thu/hoàn, Flyway
+│   ├── AuthService/     # Đăng nhập mật khẩu/Google, JWT và phân quyền
 │   ├── employee-service/ # Nhân sự và Dashboard
 │   └── TripService/     # Spring Boot quản lý xe và chuyến đi
 │       ├── src/main/    # Mã nguồn và cấu hình PostgreSQL
@@ -38,7 +39,8 @@ Có thể vào `FE/` rồi chạy trực tiếp `npm ci`, `npm run dev`, `npm ru
 ## Backend
 
 Backend hiện gồm **TripService** (xe/chuyến), **employee-service** (nhân sự/Dashboard)
-và **booking-service** (đơn vé/nguồn thống kê). Xem [BE/README.md](BE/README.md) để chạy
+và **booking-service** (đơn vé/nguồn thống kê), **AuthService** (đăng nhập mật khẩu/Google,
+JWT và phân quyền). Xem [BE/README.md](BE/README.md) để chạy
 Compose chung và kiểm thử tích hợp PostgreSQL. Kết quả B1–B6 và hợp đồng ghép FE nằm tại
 [BE/docs/acceptance.md](BE/docs/acceptance.md) và [BE/docs/fe-handoff.md](BE/docs/fe-handoff.md).
 Lệnh npm ở gốc chạy `FE/`; `FE/frontend/` là bản thứ hai cần đối chiếu khi ghép.

@@ -9,7 +9,5 @@ import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING, unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface EmployeeMapper {
-    Employee toEntity(EmployeeRequest request);
-
     EmployeeResponse toResponse(Employee employee);
 }

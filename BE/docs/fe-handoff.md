@@ -55,13 +55,14 @@ Không sửa checksum Flyway/migration Prisma đã chạy. Chưa chạy nhập/c
 | `/api/buses`, `/api/buses/[id]/status` | `/api/buses`, `PATCH /api/buses/{id}/status`; map plate↔plateNumber, capacity↔seatCount |
 | `/api/employees`, chi tiết/trạng thái | `/employees/search`, `/employees/{id}`, PATCH status; map hồ sơ và enum |
 | `/api/admin/stats` | `/dashboard/stats`; map số liệu ngày/tháng sang revenueToday/revenueThisMonth, tự tính growth từ các kỳ so sánh |
-| `/api/bookings`, `/api/admin/orders` | A: `/api/v1/orders`; một đơn Spring chứa nhiều ghế, FE hiện có các dòng vé gom PNR |
+| `/api/bookings`, `/api/admin/orders` | Khách dùng `/api/v1/customer/orders` với JWT CLIENT; quản trị dùng `/api/v1/orders` với ADMIN. Một đơn Spring chứa nhiều ghế, FE hiện có các dòng vé gom PNR |
 | `/api/admin/orders/[id]/payment` | A: pay và chứng từ hoàn; FE hiện có sổ giao dịch chi tiết, cần hợp đồng ledger trước khi đổi màn thanh toán |
 | `/api/trips/[id]/holds`, `/api/seats/hold` | `/api/trips/{id}/holds/{seat}`; chuyển mã ghế và quản lý ownerToken ở BFF |
 | `/api/trips/[id]/availability` | Booked seats của A cộng holds; chưa có snapshot holds công khai của Spring, cần BFF/API snapshot trước khi chuyển realtime |
 | `/api/trips/[id]/seat-events`, `/stream` | FE hiện giữ lựa chọn/SSE trong tiến trình và DB; chuyển nguồn sự kiện/snapshot cùng với holds/orders, không chỉ đổi GET tìm chuyến |
 | `/api/trips/locations` | FE/frontend lấy Prisma; cần danh mục tuyến hoặc cấu hình tuyến dùng chung trước khi bỏ Prisma |
-| `/api/auth/*`, `/api/users/*`, `/api/customer/profile` | Auth/User nằm ngoài API B; cần ánh xạ phiên cookie sang JWT và userId do Auth/A cung cấp |
+| `/api/auth/*`, `/api/customer/profile` | AuthService đã có register/login/refresh/logout/me, Google start/link/exchange. BFF quản lý cookie HttpOnly và callback PKCE; giữ userId từ JWT, không lấy ID phiên Prisma làm ID Spring |
+| `/api/users/*` | `/api/admin/users` đã có danh sách ADMIN. Các thao tác sửa vai trò/trạng thái trên FE cần hợp đồng quản trị tài khoản riêng trước khi chuyển |
 
 Bản `FE/frontend` còn lọc `maxPrice/minSeats` và tùy chọn sort ở các bảng. Spring
 hiện cung cấp các bộ lọc B1–B4 và thứ tự cố định, chưa nhận các tham số mở rộng đó.
@@ -83,13 +84,14 @@ Các truy vấn Prisma trực tiếp cần thay cả ở server page:
 
 ## Thứ tự chuyển và kiểm tra
 
-1. Chọn FE đích, dịch vụ Auth và hoàn thành ánh xạ ID trên database thử.
+1. Chọn FE đích và hoàn thành ánh xạ ID trên database thử. AuthService thật đã thay
+   local-auth; cấu hình Google và cách ghép BFF tại [AuthService README](../AuthService/README.md).
 2. Viết adapter server có timeout, giữ HTTP status và không cache trạng thái ghế.
-   JWT chỉ ở server; không dùng `NEXT_PUBLIC_*` để lưu token. BFF kiểm quyền khách
-   trước khi sử dụng JWT có quyền gọi API Orders.
+   JWT chỉ ở server; không dùng `NEXT_PUBLIC_*` để lưu token. Khách gọi nhóm
+   `/api/v1/customer/orders` bằng JWT CLIENT; không mượn JWT ADMIN để bỏ qua quyền chủ đơn.
 3. Thay tìm chuyến, trang server chi tiết, giữ ghế, đặt/hủy vé và realtime trong cùng
    luồng dữ liệu. Trước khi bật cần bổ sung snapshot holds/sự kiện, route locations,
-   ledger thanh toán và hợp đồng Auth/User của A theo bảng trên.
+   ledger thanh toán và các thao tác quản trị tài khoản còn thiếu theo bảng trên.
 4. Map `RecentOrder` của Dashboard sang hàng giao diện; không cast thẳng sang
    `OrderItem` vì FE có transactions, user, trip còn Spring trả dữ liệu tóm tắt.
    `ticketsSold` đếm ghế, FE hiện đếm RECEIPT ở Dashboard; thống nhất dùng số ghế bán.

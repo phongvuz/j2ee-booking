@@ -65,8 +65,8 @@ Hợp đồng vòng đời chuyến và xác nhận chứng từ hoàn tiền n�
 - CORS: mặc định cho phép `http://localhost:3000` (Next.js). Đổi bằng biến `CORS_ALLOWED_ORIGINS`.
 - API quản trị và ghi yêu cầu JWT ADMIN audience `booking-service`; Dashboard cần token
   chứa thêm audience Trips/Employees để chuyển tiếp qua các nguồn.
-- BFF tin cậy kiểm phiên và ánh xạ userId trước khi tạo đơn. API này chưa nhận trực tiếp
-  JWT CLIENT cho luồng khách tự đặt. Không đưa token ADMIN xuống trình duyệt.
+- BFF quản trị kiểm phiên và ánh xạ userId trước khi gọi `/api/v1/orders`.
+  Khách dùng JWT CLIENT ở `/api/v1/customer/orders`, không dùng token ADMIN.
 
 ## API Order & Booking (`/api/v1/orders`)
 | Method | Đường dẫn | Việc | Ghi chú |
@@ -86,6 +86,16 @@ Hợp đồng vòng đời chuyến và xác nhận chứng từ hoàn tiền n�
 
 - `GET /api/v1/trips/{tripId}/booked-seats` (công khai): ghế đã có người đặt của chuyến, dạng `{ "tripId": 3, "bookedSeats": ["1A1"] }`. Frontend dùng để tô xám ghế. `tripId` là **id số trong DB**, không phải mã chuyến `VN03`.
 - Mã ghế: `<tầng><hàng><số>`, vd `1A1` = tầng dưới, hàng A, ghế 1 (frontend hiển thị `A1` trong khối "Tầng Dưới").
+
+## API cho khách đã đăng nhập
+
+AuthService đã phát JWT cho CLIENT và ADMIN. Khách dùng `POST/GET /api/v1/customer/orders`
+và `GET/DELETE /api/v1/customer/orders/{id}`. POST nhận tripId, customerName,
+customerPhone, seats, holdOwnerToken; server lấy userId từ JWT. ID của người khác
+trong body không được dùng để đổi chủ đơn. Xem/hủy đơn của người khác trả 404.
+Khách chỉ tự hủy trước giờ xuất bến của chuyến OPEN; các trường hợp khác trả 409.
+Khách không được gọi API quản trị hoặc tự ghi nhận thanh toán.
+Xem [AuthService](../AuthService/README.md) để cấu hình issuer/JWKS và đăng nhập.
 
 ## Thống kê Orders thật
 
