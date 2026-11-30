@@ -2,6 +2,7 @@ package com.nhom.booking.services.payment;
 
 import com.nhom.booking.entities.Order;
 import com.nhom.booking.entities.OrderSeat;
+import com.nhom.booking.entities.OrderStatus;
 import com.nhom.booking.entities.TicketEmail;
 import com.nhom.booking.repositories.TicketEmailRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +23,8 @@ public class TicketEmailService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(Order order, Instant now) {
         if (order.getCustomerEmail() == null) return;
-        String seats = order.getSeats().stream().map(OrderSeat::getSeatCode).sorted().collect(Collectors.joining(", "));
+        String seats = order.getSeats().stream().filter(ticket -> ticket.getStatus() == OrderStatus.PAID)
+                .map(OrderSeat::getSeatCode).sorted().collect(Collectors.joining(", "));
         emails.save(new TicketEmail(order.getId(), order.getCustomerEmail(), order.getPnrCode(), seats, now));
     }
 }

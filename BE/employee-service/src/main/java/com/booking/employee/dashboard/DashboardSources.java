@@ -6,6 +6,8 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -36,13 +38,12 @@ class DashboardSources {
         client = RestClient.builder().requestFactory(factory).build();
     }
 
-    OrderTotals orders(Instant from, Instant to, String token) {
-        var data = read("Orders", ordersUrl, Map.of("fromInclusive", from, "toExclusive", to), token,
-                OrdersResponse.class);
+    OrdersResponse orders(Instant from, Instant to, String token) {
+        var data = read("Orders", ordersUrl, Map.of("fromInclusive", from, "toExclusive", to), token, OrdersResponse.class);
         if (data.revenueVnd() == null) {
             throw unavailable("Orders");
         }
-        return new OrderTotals(data.revenueVnd(), count(data.ticketsSold(), "Orders"));
+        return data;
     }
 
     long activeBuses(String token) {
@@ -71,7 +72,7 @@ class DashboardSources {
         }
     }
 
-    private static long count(BigDecimal value, String source) {
+    static long count(BigDecimal value, String source) {
         if (value != null && value.signum() >= 0) {
             try {
                 return value.longValueExact();
@@ -87,10 +88,12 @@ class DashboardSources {
                 "Không lấy được số liệu từ " + source + ".");
     }
 
-    record OrderTotals(BigDecimal revenueVnd, long ticketsSold) {
+    record RecentOrder(Long id, String pnrCode, Long tripId, String customerName, String status,
+                       BigDecimal totalPrice, LocalDateTime bookingDate, int seatCount) {
     }
 
-    private record OrdersResponse(BigDecimal revenueVnd, BigDecimal ticketsSold) {
+    record OrdersResponse(BigDecimal revenueVnd, BigDecimal ticketsSold, BigDecimal received, BigDecimal refunded,
+                          BigDecimal amountDue, BigDecimal refundDue, List<RecentOrder> recentOrders) {
     }
 
     private record BusesResponse(BigDecimal activeBuses) {

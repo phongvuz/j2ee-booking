@@ -28,6 +28,9 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     @EntityGraph(attributePaths = {"trip", "user"})
     Page<Order> findAll(Specification<Order> spec, Pageable pageable);
 
+    @EntityGraph(attributePaths = "trip")
+    List<Order> findTop6ByOrderByBookingDateDescIdDesc();
+
     /** Tra cứu vé: phải khớp cả PNR (không phân biệt hoa/thường) và số điện thoại. */
     @EntityGraph(attributePaths = {"trip", "user"})
     Optional<Order> findByPnrCodeIgnoreCaseAndCustomerPhone(String pnrCode, String customerPhone);

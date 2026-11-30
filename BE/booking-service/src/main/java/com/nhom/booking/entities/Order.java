@@ -72,11 +72,28 @@ public class Order {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
-    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    private int paymentRevision;
+
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
     @BatchSize(size = 50)
     private List<OrderSeat> seats = new ArrayList<>();
 
     public boolean paymentExpiredAt(Instant now) {
         return !now.isBefore(expiresAt);
+    }
+
+    public void refreshStatus() {
+        if (seats.stream().anyMatch(seat -> seat.getStatus() == OrderStatus.PENDING)) {
+            status = OrderStatus.PENDING;
+        } else if (seats.stream().anyMatch(seat -> seat.getStatus() == OrderStatus.PAID)) {
+            status = OrderStatus.PAID;
+        } else {
+            status = OrderStatus.CANCELLED;
+        }
+    }
+
+    public void ticketsChanged() {
+        paymentRevision++;
+        refreshStatus();
     }
 }

@@ -6,6 +6,7 @@ import com.nhom.booking.dtos.order.OrderDTO;
 import com.nhom.booking.entities.Order;
 import com.nhom.booking.entities.OrderSeat;
 import com.nhom.booking.entities.OrderStatus;
+import com.nhom.booking.entities.PaymentMethod;
 import com.nhom.booking.entities.Trip;
 import com.nhom.booking.entities.User;
 import com.nhom.booking.exception.DuplicateResourceException;
@@ -108,9 +109,12 @@ class OrderServiceTest {
         order.setExpiresAt(clock.instant().minusSeconds(60));
         for (String code : seatCodes) {
             OrderSeat seat = new OrderSeat();
+            seat.setId((long) order.getSeats().size() + 1);
             seat.setOrder(order);
             seat.setTripId(trip.getId());
             seat.setSeatCode(code);
+            seat.setStatus(status);
+            seat.setUnitPrice(trip.getPrice());
             order.getSeats().add(seat);
         }
         return order;
@@ -241,7 +245,8 @@ class OrderServiceTest {
         orderService.cancel(5L, 2L, null);
 
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
-        assertTrue(order.getSeats().isEmpty());
+        assertTrue(order.getSeats().stream().allMatch(ticket -> ticket.getStatus() == OrderStatus.CANCELLED));
+        assertEquals(2, order.getSeats().size());
         assertEquals(20, trip.getEmptySeats());
     }
 
@@ -252,6 +257,33 @@ class OrderServiceTest {
 
         assertThrows(InvalidStateException.class, () -> orderService.cancel(5L, 2L, null));
         verifyNoInteractions(tripRepository);
+    }
+
+    @Test
+    void partialCancellationKeepsOtherSeatAndRefundedTicketCanBeRestoredAsPending() {
+        trip.setEmptySeats(18);
+        Order order = existingOrder(5L, OrderStatus.PAID, "1A1", "1A2");
+        order.setExpiresAt(clock.instant().plusSeconds(60));
+        var ticket = order.getSeats().get(0);
+        ticket.markPaid(PaymentMethod.CASH, clock.instant().minusSeconds(1));
+        var firstSale = ticket.getFirstSoldAt();
+        when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
+        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+
+        var partial = orderService.cancelTicket(5L, 1L, "staff");
+        assertEquals(OrderStatus.PAID, partial.getStatus());
+        assertEquals(List.of("1A2"), partial.getSeats());
+        assertEquals(19, trip.getEmptySeats());
+        var cancellation = ticket.latestCancellation();
+        assertTrue(cancellation.isRefundDue());
+        cancellation.confirmRefund(PaymentMethod.CASH, clock.instant(), "staff");
+
+        var restored = orderService.restoreTicket(5L, 1L, "staff");
+        assertEquals(OrderStatus.PENDING, restored.getStatus());
+        assertEquals(List.of("1A1", "1A2"), restored.getSeats());
+        assertEquals(18, trip.getEmptySeats());
+        assertEquals(firstSale, ticket.getFirstSoldAt());
+        assertEquals(OrderStatus.PAID, order.getSeats().get(1).getStatus());
     }
 
     // ---------------- TỰ HỦY QUÁ HẠN ----------------

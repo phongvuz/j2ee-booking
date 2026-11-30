@@ -1,10 +1,12 @@
 package com.nhom.booking.controllers;
 
 import com.nhom.booking.dtos.common.PageResponse;
+import com.nhom.booking.dtos.common.ApiResponse;
 import com.nhom.booking.dtos.order.OrderCreateRequest;
 import com.nhom.booking.dtos.order.OrderDTO;
+import com.nhom.booking.dtos.order.OrderFilters;
 import com.nhom.booking.dtos.order.OrderUpdateRequest;
-import com.nhom.booking.entities.OrderStatus;
+import com.nhom.booking.dtos.payment.RefundConfirmationRequest;
 import com.nhom.booking.interfaces.order.IOrder;
 import com.nhom.booking.services.order.BookingLookupLimit;
 import com.nhom.booking.services.order.BookingPhone;
@@ -18,6 +20,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -39,11 +42,10 @@ public class OrderController {
 
     @GetMapping
     public ResponseEntity<PageResponse<OrderDTO>> getOrders(
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) OrderStatus status,
+            @Valid @ModelAttribute OrderFilters filters,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(orderService.getOrders(keyword, status, page, size, null));
+        return ResponseEntity.ok(orderService.getOrders(filters, page, size, null));
     }
 
     @GetMapping("/mine")
@@ -51,7 +53,7 @@ public class OrderController {
             JwtAuthenticationToken session,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return orderService.getOrders(null, null, page, size, customerId(session));
+        return orderService.getOrders(null, page, size, customerId(session));
     }
 
     // Công khai: tra cứu bằng PNR + SĐT
@@ -100,6 +102,26 @@ public class OrderController {
     public ResponseEntity<Void> cancelOrder(@PathVariable Long id, JwtAuthenticationToken session) {
         orderService.cancel(id, customerId(session), staffSubject(session));
         return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}/tickets/{ticketId}")
+    public ApiResponse<OrderDTO> cancelTicket(@PathVariable Long id, @PathVariable Long ticketId,
+                                               JwtAuthenticationToken session) {
+        return new ApiResponse<>(200, orderService.cancelTicket(id, ticketId, staffSubject(session)));
+    }
+
+    @PostMapping("/{id}/tickets/{ticketId}/restore")
+    public ApiResponse<OrderDTO> restoreTicket(@PathVariable Long id, @PathVariable Long ticketId,
+                                                JwtAuthenticationToken session) {
+        return new ApiResponse<>(200, orderService.restoreTicket(id, ticketId, staffSubject(session)));
+    }
+
+    @PutMapping("/{id}/tickets/{ticketId}/refunds/{cancellationId}")
+    public ApiResponse<OrderDTO> confirmRefund(@PathVariable Long id, @PathVariable Long ticketId,
+                                                @PathVariable Long cancellationId, @Valid @RequestBody RefundConfirmationRequest input,
+                                                JwtAuthenticationToken session) {
+        return new ApiResponse<>(200, orderService.confirmRefund(id, ticketId, cancellationId,
+                input.method(), staffSubject(session)));
     }
 
     private Long customerId(JwtAuthenticationToken session) {

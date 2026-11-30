@@ -4,8 +4,9 @@ import com.nhom.booking.dtos.common.PageResponse;
 import com.nhom.booking.dtos.order.BookedSeatsDTO;
 import com.nhom.booking.dtos.order.OrderCreateRequest;
 import com.nhom.booking.dtos.order.OrderDTO;
+import com.nhom.booking.dtos.order.OrderFilters;
 import com.nhom.booking.dtos.order.OrderUpdateRequest;
-import com.nhom.booking.entities.OrderStatus;
+import com.nhom.booking.entities.PaymentMethod;
 
 import java.util.List;
 
@@ -17,7 +18,7 @@ public interface IOrder {
     OrderDTO getById(Long id, Long ownerId);
 
     /** Danh sách đơn cho admin: lọc theo từ khóa (PNR, tên, SĐT) và trạng thái, có phân trang. */
-    PageResponse<OrderDTO> getOrders(String keyword, OrderStatus status, int page, int size, Long ownerId);
+    PageResponse<OrderDTO> getOrders(OrderFilters filters, int page, int size, Long ownerId);
 
     /** Tra cứu vé công khai: cần cả mã PNR và số điện thoại. */
     OrderDTO lookup(String pnr, String phone);
@@ -35,6 +36,12 @@ public interface IOrder {
 
     /** Hủy đơn (xóa mềm): đổi sang CANCELLED, trả ghế và cộng lại số ghế trống. */
     void cancel(Long id, Long ownerId, String staffSubject);
+
+    OrderDTO cancelTicket(Long orderId, Long ticketId, String staffSubject);
+
+    OrderDTO restoreTicket(Long orderId, Long ticketId, String staffSubject);
+
+    OrderDTO confirmRefund(Long orderId, Long ticketId, Long cancellationId, PaymentMethod method, String staffSubject);
 
     // ---------- Tự hủy đơn quá hạn ----------
 

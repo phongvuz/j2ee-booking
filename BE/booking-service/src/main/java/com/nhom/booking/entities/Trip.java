@@ -2,6 +2,8 @@ package com.nhom.booking.entities;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,8 +13,11 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 /**
  * TẠM THỜI - bản tối giản để module Order chạy được.
@@ -25,6 +30,8 @@ import java.time.LocalTime;
 @Setter
 @NoArgsConstructor
 public class Trip {
+
+    public enum Status { OPEN, CLOSED }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,4 +57,15 @@ public class Trip {
 
     @Column(name = "empty_seats", nullable = false)
     private Integer emptySeats;
+
+    @Enumerated(EnumType.STRING)
+    private Status status = Status.OPEN;
+
+    public Instant departureAt(ZoneId zone) {
+        return LocalDateTime.of(departureDate, departureTime).atZone(zone).toInstant();
+    }
+
+    public boolean canBookAt(Instant now, ZoneId zone) {
+        return status == Status.OPEN && departureAt(zone).isAfter(now);
+    }
 }

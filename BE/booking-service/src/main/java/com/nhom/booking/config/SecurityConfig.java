@@ -35,7 +35,10 @@ public class SecurityConfig {
         var converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
             String role = jwt.getClaimAsString("role");
-            if ("ADMIN".equals(role) || "STAFF".equals(role)) {
+            if ("ADMIN".equals(role)) {
+                return List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ROLE_STAFF"));
+            }
+            if ("STAFF".equals(role)) {
                 return List.of(new SimpleGrantedAuthority("ROLE_STAFF"));
             }
             // Auth supplies the local users.id as sub for customers.
@@ -61,11 +64,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay").permitAll()
                         .requestMatchers(HttpMethod.POST, ORDERS).permitAll()
                         .requestMatchers(HttpMethod.GET, ORDERS + "/mine").hasRole("CLIENT")
+                        .requestMatchers(HttpMethod.GET, ORDERS + "/stats").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, ORDERS).hasRole("STAFF")
                         .requestMatchers(HttpMethod.GET, ORDERS + "/{id}").hasAnyRole("CLIENT", "STAFF")
                         .requestMatchers(HttpMethod.DELETE, ORDERS + "/{id}").hasAnyRole("CLIENT", "STAFF")
                         .requestMatchers(HttpMethod.PUT, ORDERS + "/{id}").hasRole("STAFF")
                         .requestMatchers(HttpMethod.POST, ORDERS + "/{id}/counter-payments").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.POST, ORDERS + "/counter").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.DELETE, ORDERS + "/{id}/tickets/{ticketId}").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.POST, ORDERS + "/{id}/tickets/{ticketId}/restore").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.PUT, ORDERS + "/{id}/tickets/{ticketId}/refunds/{cancellationId}").hasRole("STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/review").hasRole("STAFF")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))

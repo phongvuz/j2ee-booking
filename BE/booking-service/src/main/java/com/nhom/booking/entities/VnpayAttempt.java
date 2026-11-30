@@ -22,4 +22,5 @@ public class VnpayAttempt {
     private Long orderId;
     private long amount;
     private Instant expiresAt;
+    private int orderRevision;
 }

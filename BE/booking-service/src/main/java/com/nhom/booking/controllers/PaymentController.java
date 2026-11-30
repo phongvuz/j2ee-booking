@@ -5,6 +5,7 @@ import com.nhom.booking.dtos.common.ApiResponse;
 import com.nhom.booking.dtos.order.OrderDTO;
 import com.nhom.booking.dtos.payment.CheckoutRequest;
 import com.nhom.booking.dtos.payment.CheckoutResponse;
+import com.nhom.booking.dtos.payment.CounterOrderRequest;
 import com.nhom.booking.dtos.payment.CounterPaymentRequest;
 import com.nhom.booking.dtos.payment.PaymentReviewResponse;
 import com.nhom.booking.dtos.payment.VnpayIpnResponse;
@@ -82,6 +83,13 @@ public class PaymentController {
     public ApiResponse<OrderDTO> recordCounterPayment(@PathVariable Long id, @Valid @RequestBody CounterPaymentRequest input,
                                                       JwtAuthenticationToken session) {
         return new ApiResponse<>(200, payments.recordCounterPayment(id, input.method(), session.getToken().getSubject()));
+    }
+
+    @PostMapping("/orders/counter")
+    public ResponseEntity<ApiResponse<OrderDTO>> createCounterOrder(@Valid @RequestBody CounterOrderRequest input,
+                                                                    JwtAuthenticationToken session) {
+        OrderDTO order = payments.createCounterOrder(input, session.getToken().getSubject());
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(201, order));
     }
 
     @GetMapping("/payments/review")

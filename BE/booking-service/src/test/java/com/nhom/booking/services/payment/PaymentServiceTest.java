@@ -8,6 +8,7 @@ import com.nhom.booking.entities.OrderStatus;
 import com.nhom.booking.entities.PaymentMethod;
 import com.nhom.booking.entities.PaymentReceipt;
 import com.nhom.booking.entities.VnpayAttempt;
+import com.nhom.booking.entities.Trip;
 import com.nhom.booking.interfaces.order.IOrder;
 import com.nhom.booking.mappers.OrderMapper;
 import com.nhom.booking.repositories.OrderRepository;
@@ -21,6 +22,8 @@ import org.springframework.util.LinkedMultiValueMap;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.Optional;
@@ -58,8 +61,13 @@ class PaymentServiceTest {
         order.setStatus(OrderStatus.PENDING);
         order.setTotalPrice(new BigDecimal("300000.00"));
         order.setExpiresAt(NOW.plusSeconds(60));
+        var trip = new Trip();
+        trip.setDepartureDate(LocalDate.of(2026, 11, 20));
+        trip.setDepartureTime(LocalTime.of(13, 0));
+        order.setTrip(trip);
         var seat = new OrderSeat();
         seat.setSeatCode("1A1");
+        seat.setUnitPrice(order.getTotalPrice());
         order.getSeats().add(seat);
     }
 
@@ -118,6 +126,17 @@ class PaymentServiceTest {
     }
 
     @Test
+    void validIpnForAnOlderTicketListIsKeptForReview() {
+        order.setPaymentRevision(1);
+        useCallback(Long.toString(AMOUNT), "00", "00");
+        when(receipts.insertVnpay("VNP-12345", 1L, REFERENCE, AMOUNT, "REVIEW", NOW, NOW)).thenReturn(1);
+
+        assertEquals(VnpayIpnResponse.ACCEPTED, service.receiveIpn(ipn));
+        assertEquals(OrderStatus.PENDING, order.getStatus());
+        verifyNoInteractions(orderService, emails);
+    }
+
+    @Test
     void counterPaymentStoresReceiptAndStaff() {
         when(orders.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
         assertThrows(IllegalArgumentException.class, () -> service.recordCounterPayment(1L, PaymentMethod.VNPAY, "staff-5"));
@@ -131,7 +150,7 @@ class PaymentServiceTest {
         when(gateway.verify(ipn)).thenReturn(Map.of("vnp_TxnRef", REFERENCE, "vnp_Amount", amount,
                 "vnp_ResponseCode", responseCode, "vnp_TransactionStatus", transactionStatus,
                 "vnp_TransactionNo", "12345", "vnp_PayDate", "20261120110000"));
-        when(attempts.findById(REFERENCE)).thenReturn(Optional.of(new VnpayAttempt(REFERENCE, 1L, AMOUNT, order.getExpiresAt())));
+        when(attempts.findById(REFERENCE)).thenReturn(Optional.of(new VnpayAttempt(REFERENCE, 1L, AMOUNT, order.getExpiresAt(), 0)));
         when(orders.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
     }
 }

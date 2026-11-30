@@ -4,9 +4,11 @@ import com.nhom.booking.dtos.common.PageResponse;
 import com.nhom.booking.dtos.order.OrderDTO;
 import com.nhom.booking.dtos.payment.CheckoutRequest;
 import com.nhom.booking.dtos.payment.CheckoutResponse;
+import com.nhom.booking.dtos.payment.CounterOrderRequest;
 import com.nhom.booking.dtos.payment.PaymentReviewResponse;
 import com.nhom.booking.dtos.payment.VnpayIpnResponse;
 import com.nhom.booking.entities.Order;
+import com.nhom.booking.entities.OrderSeat;
 import com.nhom.booking.entities.OrderStatus;
 import com.nhom.booking.entities.PaymentMethod;
 import com.nhom.booking.entities.PaymentReceipt;
@@ -61,7 +63,8 @@ public class PaymentService {
         }
 
         String reference = newReference();
-        var attempt = new VnpayAttempt(reference, order.getId(), amountFor(order), order.getExpiresAt());
+        var attempt = new VnpayAttempt(reference, order.getId(), requireAmount(order), order.getExpiresAt(),
+                order.getPaymentRevision());
         String url = gateway.checkoutUrl(attempt, order.getPnrCode(), ipAddress, now);
         attempts.save(attempt);
         return new CheckoutResponse(reference, url, attempt.getExpiresAt());
@@ -80,8 +83,9 @@ public class PaymentService {
         if (order == null) return VnpayIpnResponse.NOT_FOUND;
 
         String amount = fields.getOrDefault("vnp_Amount", "");
-        if (!amount.matches("[0-9]{1,12}") || Long.parseLong(amount) != attempt.getAmount()
-                || amountFor(order) != attempt.getAmount()) return VnpayIpnResponse.AMOUNT_MISMATCH;
+        if (!amount.matches("[0-9]{1,12}") || Long.parseLong(amount) != attempt.getAmount()) {
+            return VnpayIpnResponse.AMOUNT_MISMATCH;
+        }
 
         String responseCode = fields.getOrDefault("vnp_ResponseCode", "");
         String transactionStatus = fields.getOrDefault("vnp_TransactionStatus", "");
@@ -101,14 +105,15 @@ public class PaymentService {
             }
         }
         boolean seatCanBeSold = isPayable(order, now) && paidAt.isBefore(attempt.getExpiresAt())
-                && now.isBefore(attempt.getExpiresAt());
+                && now.isBefore(attempt.getExpiresAt()) && order.getPaymentRevision() == attempt.getOrderRevision()
+                && pendingAmount(order) == attempt.getAmount();
         var status = seatCanBeSold ? PaymentReceipt.Status.PAID : PaymentReceipt.Status.REVIEW;
         String receiptId = "VNP-" + Long.parseLong(transactionNo);
         if (receipts.insertVnpay(receiptId, order.getId(), reference, attempt.getAmount(),
                 status.name(), paidAt, now) == 0) return VnpayIpnResponse.DUPLICATE;
 
         if (seatCanBeSold) {
-            confirmOrder(order, now);
+            confirmOrder(order, PaymentMethod.VNPAY, paidAt, now);
         } else if (order.getStatus() == OrderStatus.PENDING && order.paymentExpiredAt(now)) {
             orderService.expireOrder(order.getId());
         }
@@ -117,18 +122,24 @@ public class PaymentService {
 
     @Transactional
     public OrderDTO recordCounterPayment(Long id, PaymentMethod method, String staffSubject) {
-        if (method != PaymentMethod.CASH && method != PaymentMethod.BANK_TRANSFER) {
+        if (!method.isCounterMethod()) {
             throw new IllegalArgumentException("Phương thức thu tại quầy phải là CASH hoặc BANK_TRANSFER.");
         }
         Order order = orders.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng."));
         Instant now = clock.instant();
         requirePayable(order, now);
-        receipts.save(new PaymentReceipt(newReference(), id, null, method, amountFor(order),
+        receipts.save(new PaymentReceipt(newReference(), id, null, method, requireAmount(order),
                 PaymentReceipt.Status.PAID, now, now, staffSubject));
         order.setProcessedBy(staffSubject);
-        confirmOrder(order, now);
+        confirmOrder(order, method, now, now);
         return mapper.toDTO(order);
+    }
+
+    @Transactional
+    public OrderDTO createCounterOrder(CounterOrderRequest input, String staffSubject) {
+        OrderDTO order = orderService.create(input.order(), null, staffSubject);
+        return input.paymentMethod() == null ? order : recordCounterPayment(order.getId(), input.paymentMethod(), staffSubject);
     }
 
     @Transactional(readOnly = true)
@@ -142,21 +153,31 @@ public class PaymentService {
     }
 
     private boolean isPayable(Order order, Instant now) {
-        return order.getStatus() == OrderStatus.PENDING && !order.paymentExpiredAt(now) && !order.getSeats().isEmpty();
+        return order.getStatus() == OrderStatus.PENDING && !order.paymentExpiredAt(now)
+                && order.getTrip().canBookAt(now, clock.getZone())
+                && order.getSeats().stream().anyMatch(ticket -> ticket.getStatus() == OrderStatus.PENDING);
     }
 
     private void requirePayable(Order order, Instant now) {
         if (!isPayable(order, now)) throw new InvalidStateException("Đơn đã hết hạn hoặc không còn chờ thanh toán.");
     }
 
-    private long amountFor(Order order) {
-        long amount = order.getTotalPrice().movePointRight(2).longValueExact();
+    private long pendingAmount(Order order) {
+        return order.getSeats().stream().filter(ticket -> ticket.getStatus() == OrderStatus.PENDING)
+                .map(OrderSeat::getUnitPrice).reduce(BigDecimal.ZERO, BigDecimal::add)
+                .movePointRight(2).longValueExact();
+    }
+
+    private long requireAmount(Order order) {
+        long amount = pendingAmount(order);
         if (amount <= 0) throw new InvalidStateException("Số tiền đơn phải lớn hơn 0.");
         return amount;
     }
 
-    private void confirmOrder(Order order, Instant now) {
-        order.setStatus(OrderStatus.PAID);
+    private void confirmOrder(Order order, PaymentMethod method, Instant paidAt, Instant now) {
+        order.getSeats().stream().filter(ticket -> ticket.getStatus() == OrderStatus.PENDING)
+                .forEach(ticket -> ticket.markPaid(method, paidAt));
+        order.refreshStatus();
         emails.enqueue(order, now);
     }
 

@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.ZoneId;
 
 @Configuration(proxyBeanMethods = false)
@@ -14,6 +15,7 @@ public class PaymentConfig {
 
     @Bean
     Clock bookingClock() {
-        return Clock.system(ZoneId.of("Asia/Ho_Chi_Minh"));
+        // PostgreSQL giữ độ chính xác đến microsecond.
+        return Clock.tick(Clock.system(ZoneId.of("Asia/Ho_Chi_Minh")), Duration.ofNanos(1_000));
     }
 }

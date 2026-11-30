@@ -4,13 +4,17 @@ import com.nhom.booking.config.SecurityConfig;
 import com.nhom.booking.dtos.common.PageResponse;
 import com.nhom.booking.dtos.order.OrderCreateRequest;
 import com.nhom.booking.dtos.order.OrderDTO;
+import com.nhom.booking.dtos.order.OrderDashboardStats;
+import com.nhom.booking.dtos.order.OrderFilters;
 import com.nhom.booking.dtos.order.OrderUpdateRequest;
 import com.nhom.booking.dtos.payment.VnpayIpnResponse;
 import com.nhom.booking.entities.PaymentMethod;
+import com.nhom.booking.entities.OrderStatus;
 import com.nhom.booking.exception.DuplicateResourceException;
 import com.nhom.booking.exception.ResourceNotFoundException;
 import com.nhom.booking.interfaces.order.IOrder;
 import com.nhom.booking.services.order.BookingLookupLimit;
+import com.nhom.booking.services.order.OrderDashboardService;
 import com.nhom.booking.services.payment.PaymentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +29,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -41,12 +48,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({OrderController.class, PaymentController.class})
+@WebMvcTest({OrderController.class, PaymentController.class, OrderDashboardController.class})
 @Import({SecurityConfig.class, BookingLookupLimit.class})
 class OrderControllerTest {
 
     private static final String CLIENT = "Bearer client-token";
     private static final String STAFF = "Bearer staff-token";
+    private static final String ADMIN = "Bearer admin-token";
     private static final String VALID_CREATE_BODY = """
             {
               "tripId": 1,
@@ -64,12 +72,15 @@ class OrderControllerTest {
     @MockitoBean
     private PaymentService paymentService;
     @MockitoBean
+    private OrderDashboardService dashboard;
+    @MockitoBean
     private JwtDecoder decoder;
 
     @org.junit.jupiter.api.BeforeEach
     void sessions() {
         when(decoder.decode("client-token")).thenReturn(jwt("client-token", "CLIENT", "2"));
         when(decoder.decode("staff-token")).thenReturn(jwt("staff-token", "STAFF", "employee-5"));
+        when(decoder.decode("admin-token")).thenReturn(jwt("admin-token", "ADMIN", "admin-1"));
         when(decoder.decode("invalid")).thenThrow(new BadJwtException("Invalid token"));
     }
 
@@ -104,13 +115,17 @@ class OrderControllerTest {
 
     @Test
     void shouldListOrdersWithPaging() throws Exception {
-        when(orderService.getOrders(any(), any(), anyInt(), anyInt(), isNull()))
+        when(orderService.getOrders(any(OrderFilters.class), anyInt(), anyInt(), isNull()))
                 .thenReturn(new PageResponse<>(List.of(new OrderDTO()), 0, 10, 1L, 1));
 
-        mockMvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, STAFF))
+        mockMvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, STAFF)
+                        .param("pnr", "NHAXE-TEST").param("tripId", "3")
+                        .param("date", "2026-11-30").param("status", "PENDING"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.totalElements").value(1));
+        verify(orderService).getOrders(new OrderFilters(null, "NHAXE-TEST",
+                LocalDate.of(2026, 11, 30), 3L, OrderStatus.PENDING), 0, 10, null);
     }
 
     @Test
@@ -122,11 +137,11 @@ class OrderControllerTest {
         mockMvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, "Bearer invalid")
                         .contentType(MediaType.APPLICATION_JSON).content(VALID_CREATE_BODY)).andExpect(status().isUnauthorized());
 
-        when(orderService.getOrders(null, null, 0, 10, 2L))
+        when(orderService.getOrders(null, 0, 10, 2L))
                 .thenReturn(new PageResponse<>(List.of(), 0, 10, 0L, 0));
         mockMvc.perform(get("/api/v1/orders/mine").param("userId", "99").header(HttpHeaders.AUTHORIZATION, CLIENT))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(0));
-        verify(orderService).getOrders(null, null, 0, 10, 2L);
+        verify(orderService).getOrders(null, 0, 10, 2L);
     }
 
     @Test
@@ -280,5 +295,37 @@ class OrderControllerTest {
         mockMvc.perform(delete("/api/v1/orders/1").header(HttpHeaders.AUTHORIZATION, CLIENT))
                 .andExpect(status().isNoContent());
         verify(orderService).cancel(1L, 2L, null);
+    }
+
+    @Test
+    void refundRequiresStaffAndExplicitConfirmation() throws Exception {
+        String path = "/api/v1/orders/1/tickets/2/refunds/3";
+        mockMvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, CLIENT)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"CASH\",\"actuallyRefunded\":true}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, STAFF)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"CASH\",\"actuallyRefunded\":false}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(orderService);
+
+        mockMvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, STAFF)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"CASH\",\"actuallyRefunded\":true}"))
+                .andExpect(status().isOk());
+        verify(orderService).confirmRefund(1L, 2L, 3L, PaymentMethod.CASH, "employee-5");
+    }
+
+    @Test
+    void dashboardAcceptsAdminWithBothInstants() throws Exception {
+        Instant from = Instant.parse("2026-11-30T00:00:00Z");
+        Instant to = Instant.parse("2026-12-01T00:00:00Z");
+        when(dashboard.stats(from, to)).thenReturn(new OrderDashboardStats(BigDecimal.ZERO, 1,
+                BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ZERO, List.of()));
+
+        String path = "/api/v1/orders/stats";
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, STAFF)).andExpect(status().isForbidden());
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, ADMIN)).andExpect(status().isBadRequest());
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, ADMIN)
+                        .param("fromInclusive", from.toString()).param("toExclusive", to.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.ticketsSold").value(1));
     }
 }

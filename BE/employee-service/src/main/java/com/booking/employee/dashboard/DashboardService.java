@@ -4,6 +4,7 @@ import com.booking.employee.service.EmployeeService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,11 +33,13 @@ class DashboardService {
         }
         var orders = sources.orders(from.atStartOfDay(VIETNAM).toInstant(),
                 to.plusDays(1).atStartOfDay(VIETNAM).toInstant(), token);
-        return new Stats(from, to, orders.revenueVnd(), orders.ticketsSold(), sources.activeBuses(token),
-                employees.headcount());
+        return new Stats(from, to, orders.revenueVnd(), DashboardSources.count(orders.ticketsSold(), "Orders"),
+                sources.activeBuses(token), employees.headcount(), orders.received(), orders.refunded(),
+                orders.amountDue(), orders.refundDue(), orders.recentOrders());
     }
 
     record Stats(LocalDate from, LocalDate to, BigDecimal revenueVnd, long ticketsSold, long activeBuses,
-                 EmployeeService.Headcount employees) {
+                 EmployeeService.Headcount employees, BigDecimal received, BigDecimal refunded, BigDecimal amountDue,
+                 BigDecimal refundDue, List<DashboardSources.RecentOrder> recentOrders) {
     }
 }

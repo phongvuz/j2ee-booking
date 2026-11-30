@@ -4,10 +4,12 @@ import com.nhom.booking.dtos.common.PageResponse;
 import com.nhom.booking.dtos.order.BookedSeatsDTO;
 import com.nhom.booking.dtos.order.OrderCreateRequest;
 import com.nhom.booking.dtos.order.OrderDTO;
+import com.nhom.booking.dtos.order.OrderFilters;
 import com.nhom.booking.dtos.order.OrderUpdateRequest;
 import com.nhom.booking.entities.Order;
 import com.nhom.booking.entities.OrderSeat;
 import com.nhom.booking.entities.OrderStatus;
+import com.nhom.booking.entities.PaymentMethod;
 import com.nhom.booking.entities.Trip;
 import com.nhom.booking.entities.User;
 import com.nhom.booking.exception.DuplicateResourceException;
@@ -20,6 +22,8 @@ import com.nhom.booking.repositories.OrderSeatRepository;
 import com.nhom.booking.repositories.TripRepository;
 import com.nhom.booking.repositories.UserRepository;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,6 +43,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -73,10 +78,10 @@ public class OrderService implements IOrder {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<OrderDTO> getOrders(String keyword, OrderStatus status, int page, int size, Long ownerId) {
+    public PageResponse<OrderDTO> getOrders(OrderFilters filters, int page, int size, Long ownerId) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "bookingDate"));
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "bookingDate", "id"));
 
         Specification<Order> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -84,21 +89,36 @@ public class OrderService implements IOrder {
             if (ownerId != null) {
                 predicates.add(cb.equal(root.get("user").get("id"), ownerId));
             }
-            if (status != null) {
-                predicates.add(cb.equal(root.get("status"), status));
-            }
-            if (keyword != null && !keyword.isBlank()) {
-                String like = "%" + keyword.trim().toLowerCase() + "%";
-                predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("pnrCode")), like),
-                        cb.like(cb.lower(root.get("customerName")), like),
-                        cb.like(root.get("customerPhone"), like)));
+            if (filters != null) {
+                addOrderFilters(filters, root, cb, predicates);
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
         Page<OrderDTO> result = orderRepository.findAll(spec, pageable).map(orderMapper::toDTO);
         return PageResponse.from(result);
+    }
+
+    private void addOrderFilters(OrderFilters filters, Root<Order> order, CriteriaBuilder cb, List<Predicate> predicates) {
+        if (filters.status() != null) {
+            predicates.add(cb.equal(order.get("status"), filters.status()));
+        }
+        if (filters.pnr() != null && !filters.pnr().isBlank()) {
+            predicates.add(cb.equal(cb.upper(order.get("pnrCode")), filters.pnr().trim().toUpperCase(Locale.ROOT)));
+        }
+        if (filters.tripId() != null) {
+            predicates.add(cb.equal(order.get("trip").get("id"), filters.tripId()));
+        }
+        if (filters.date() != null) {
+            predicates.add(cb.greaterThanOrEqualTo(order.get("bookingDate"), filters.date().atStartOfDay()));
+            predicates.add(cb.lessThan(order.get("bookingDate"), filters.date().plusDays(1).atStartOfDay()));
+        }
+        if (filters.keyword() != null && !filters.keyword().isBlank()) {
+            String like = "%" + filters.keyword().trim().toLowerCase(Locale.ROOT) + "%";
+            predicates.add(cb.or(cb.like(cb.lower(order.get("pnrCode")), like),
+                    cb.like(cb.lower(order.get("customerName")), like),
+                    cb.like(order.get("customerPhone"), like)));
+        }
     }
 
     @Override
@@ -156,10 +176,9 @@ public class OrderService implements IOrder {
                         "Không tìm thấy chuyến xe với id: " + request.getTripId()));
 
         Instant now = clock.instant();
-        Instant departureTime = LocalDateTime.of(trip.getDepartureDate(), trip.getDepartureTime())
-                .atZone(clock.getZone()).toInstant();
-        if (!departureTime.isAfter(now)) {
-            throw new IllegalArgumentException("Chuyến xe đã khởi hành, không thể đặt vé");
+        Instant departureTime = trip.departureAt(clock.getZone());
+        if (!trip.canBookAt(now, clock.getZone())) {
+            throw new IllegalArgumentException("Chuyến xe đã đóng hoặc khởi hành, không thể đặt vé");
         }
 
         if (trip.getEmptySeats() < seatCodes.size()) {
@@ -196,13 +215,14 @@ public class OrderService implements IOrder {
             seat.setOrder(order);
             seat.setTripId(trip.getId());
             seat.setSeatCode(code);
+            seat.setUnitPrice(trip.getPrice());
             order.getSeats().add(seat);
         }
 
         trip.setEmptySeats(trip.getEmptySeats() - seatCodes.size());
 
         try {
-            // flush ngay để UNIQUE (trip_id, seat_code) của database là chốt chặn cuối cùng
+            // Index duy nhất của vé còn hiệu lực chặn trùng ghế.
             orderRepository.saveAndFlush(order);
         } catch (DataIntegrityViolationException ex) {
             throw new DuplicateResourceException("Ghế vừa có người đặt trước, vui lòng chọn ghế khác");
@@ -232,10 +252,76 @@ public class OrderService implements IOrder {
         if (order.getStatus() == OrderStatus.CANCELLED) {
             throw new InvalidStateException("Đơn đã được hủy trước đó");
         }
-        cancelAndReleaseSeats(order);
-        if (staffSubject != null) {
-            order.setProcessedBy(staffSubject);
+        var activeTickets = order.getSeats().stream().filter(ticket -> ticket.getStatus() != OrderStatus.CANCELLED).toList();
+        cancelAndReleaseSeats(order, activeTickets, staffSubject);
+    }
+
+    @Override
+    @Transactional
+    public OrderDTO cancelTicket(Long orderId, Long ticketId, String staffSubject) {
+        Order order = getOrderForUpdate(orderId);
+        OrderSeat ticket = findTicket(order, ticketId);
+        if (ticket.getStatus() == OrderStatus.CANCELLED) {
+            throw new InvalidStateException("Vé đã được hủy trước đó.");
         }
+        cancelAndReleaseSeats(order, List.of(ticket), staffSubject);
+        orderRepository.flush();
+        return orderMapper.toDTO(order);
+    }
+
+    @Override
+    @Transactional
+    public OrderDTO restoreTicket(Long orderId, Long ticketId, String staffSubject) {
+        Order order = getOrderForUpdate(orderId);
+        OrderSeat ticket = findTicket(order, ticketId);
+        var cancellation = ticket.latestCancellation();
+        if (ticket.getStatus() != OrderStatus.CANCELLED || cancellation == null) {
+            throw new InvalidStateException("Chỉ có thể khôi phục vé đã hủy.");
+        }
+        if (cancellation.getRestoredAt() != null) {
+            throw new InvalidStateException("Lần hủy này đã được khôi phục.");
+        }
+        Trip trip = lockTrip(order);
+        Instant now = clock.instant();
+        if (order.paymentExpiredAt(now) || !trip.canBookAt(now, clock.getZone())) {
+            throw new InvalidStateException("Đơn đã hết hạn hoặc chuyến đã đóng hay khởi hành.");
+        }
+        if (trip.getEmptySeats() < 1 || !orderSeatRepository.findTakenSeatCodes(trip.getId(), List.of(ticket.getSeatCode())).isEmpty()) {
+            throw new DuplicateResourceException("Ghế không còn trống.");
+        }
+
+        OrderStatus nextStatus = cancellation.getRefundedAt() == null ? cancellation.getPreviousStatus() : OrderStatus.PENDING;
+        ticket.setStatus(nextStatus);
+        if (nextStatus == OrderStatus.PENDING) {
+            ticket.setPaymentMethod(null);
+            ticket.setLastPaidAt(null);
+        }
+        cancellation.restore(now, staffSubject);
+        trip.setEmptySeats(trip.getEmptySeats() - 1);
+        order.setProcessedBy(staffSubject);
+        order.ticketsChanged();
+        return orderMapper.toDTO(order);
+    }
+
+    @Override
+    @Transactional
+    public OrderDTO confirmRefund(Long orderId, Long ticketId, Long cancellationId, PaymentMethod method, String staffSubject) {
+        if (!method.isCounterMethod()) {
+            throw new IllegalArgumentException("Phương thức hoàn phải là CASH hoặc BANK_TRANSFER.");
+        }
+        Order order = getOrderForUpdate(orderId);
+        OrderSeat ticket = findTicket(order, ticketId);
+        var cancellation = ticket.getCancellations().stream().filter(item -> cancellationId.equals(item.getId()))
+                .findFirst().orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khoản chờ hoàn."));
+        if (cancellation.getRefundedAt() != null && method == cancellation.getRefundMethod()) {
+            return orderMapper.toDTO(order); // Gửi lại cùng xác nhận giữ nguyên thời điểm thực hoàn.
+        }
+        if (!cancellation.isRefundDue()) {
+            throw new InvalidStateException("Khoản hoàn đã được xử lý hoặc vé đã khôi phục.");
+        }
+        cancellation.confirmRefund(method, clock.instant(), staffSubject);
+        order.setProcessedBy(staffSubject);
+        return orderMapper.toDTO(order);
     }
 
     // =====================================================================
@@ -254,7 +340,8 @@ public class OrderService implements IOrder {
         orderRepository.findByIdForUpdate(id).ifPresent(order -> {
             // đọc lại sau khi khóa: nếu vừa được thanh toán hoặc hủy thì bỏ qua
             if (order.getStatus() == OrderStatus.PENDING && order.paymentExpiredAt(clock.instant())) {
-                cancelAndReleaseSeats(order);
+                var pendingTickets = order.getSeats().stream().filter(ticket -> ticket.getStatus() == OrderStatus.PENDING).toList();
+                cancelAndReleaseSeats(order, pendingTickets, null);
             }
         });
     }
@@ -289,15 +376,28 @@ public class OrderService implements IOrder {
         return normalized;
     }
 
-    /** Đổi sang CANCELLED, xóa ghế của đơn (trả ghế) và cộng lại số ghế trống của chuyến. */
-    private void cancelAndReleaseSeats(Order order) {
-        Long tripId = order.getTrip().getId();
-        Trip trip = tripRepository.findByIdForUpdate(tripId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến xe với id: " + tripId));
+    private OrderSeat findTicket(Order order, Long ticketId) {
+        return order.getSeats().stream().filter(ticket -> ticketId.equals(ticket.getId())).findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé trong đơn."));
+    }
 
-        trip.setEmptySeats(trip.getEmptySeats() + order.getSeats().size());
-        order.getSeats().clear(); // orphanRemoval: xóa các dòng order_seats
-        order.setStatus(OrderStatus.CANCELLED);
+    private Trip lockTrip(Order order) {
+        Long tripId = order.getTrip().getId();
+        return tripRepository.findByIdForUpdate(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến xe với id: " + tripId));
+    }
+
+    private void cancelAndReleaseSeats(Order order, List<OrderSeat> tickets, String staffSubject) {
+        Trip trip = lockTrip(order);
+        Instant now = clock.instant();
+        for (OrderSeat ticket : tickets) {
+            ticket.cancel(now, staffSubject);
+        }
+        trip.setEmptySeats(trip.getEmptySeats() + tickets.size());
+        if (staffSubject != null) {
+            order.setProcessedBy(staffSubject);
+        }
+        order.ticketsChanged();
     }
 
     private String generateUniquePnr() {

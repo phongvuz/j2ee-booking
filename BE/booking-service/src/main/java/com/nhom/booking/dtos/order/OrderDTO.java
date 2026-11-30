@@ -34,6 +34,7 @@ public class OrderDTO {
     private LocalTime departureTime;
 
     private List<String> seats;
+    private List<TicketDTO> tickets;
     private BigDecimal totalPrice;
     private OrderStatus status;
     private LocalDateTime bookingDate;

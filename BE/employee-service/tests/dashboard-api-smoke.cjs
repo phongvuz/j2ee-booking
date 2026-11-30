@@ -74,8 +74,10 @@ async function main() {
             if (mode === 'orders-error') return response.writeHead(500).end();
             if (mode === 'timeout') return;
             if (mode === 'redirect') return response.writeHead(302, { Location: '/redirect-target' }).end();
-            const payload = mode === 'empty' ? { revenueVnd: 0, ticketsSold: 0 }
-                : { revenueVnd: 600000, ticketsSold: mode === 'fractional' ? 2.5 : 2 };
+            const payload = mode === 'empty'
+                ? { revenueVnd: 0, ticketsSold: 0, received: 0, refunded: 0, amountDue: 0, refundDue: 0, recentOrders: [] }
+                : { revenueVnd: 600000, ticketsSold: mode === 'fractional' ? 2.5 : 2, received: 800000, refunded: 200000,
+                    amountDue: 350000, refundDue: 150000, recentOrders: [] };
             return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(payload));
         }
         if (url.pathname === '/buses/stats') {
@@ -104,6 +106,7 @@ async function main() {
             const stats = await read(backend, `${path}?from=2026-11-26&to=2026-11-27`, 200);
             assert.deepEqual(ordersQuery, { fromInclusive: '2026-11-25T17:00:00Z', toExclusive: '2026-11-27T17:00:00Z' });
             assert.deepEqual(stats, { from: '2026-11-26', to: '2026-11-27', revenueVnd: 600000, ticketsSold: 2,
+                received: 800000, refunded: 200000, amountDue: 350000, refundDue: 150000, recentOrders: [],
                 activeBuses: 3, employees: { current: count('WORKING') + count('ON_LEAVE'), working: count('WORKING'),
                     onLeave: count('ON_LEAVE'), resigned: count('RESIGNED') } });
 

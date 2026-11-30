@@ -74,8 +74,8 @@ Tra cứu nhận số `0` hoặc `+84` và đối chiếu ở cùng dạng. PNR 
 | POST | `/{id}/counter-payments` | Ghi nhận khoản đã thu tại quầy | STAFF hoặc ADMIN |
 | DELETE | `/{id}` | Hủy đơn và trả ghế | Chủ đơn, STAFF hoặc ADMIN |
 
-- Đơn `PENDING` được tự hủy khi đến `expiresAt`. Hạn là 15 phút sau khi đặt hoặc giờ khởi hành, tùy mốc nào đến trước.
-- Chống đặt trùng ghế: khóa dòng chuyến + `UNIQUE (trip_id, seat_code)` trong database.
+- Tác vụ hết hạn hủy các vé `PENDING` khi đến `expiresAt`. Hạn là 15 phút sau khi đặt hoặc giờ khởi hành, tùy mốc nào đến trước.
+- Khóa dòng chuyến và unique index trên các vé còn hiệu lực ngăn đặt trùng ghế.
 - `Trip`, `User`, `TripRepository`, `UserRepository` hiện là **bản tạm** của module Order, thay bằng bản của người phụ trách khi họ push.
 
 - `GET /api/v1/trips/{tripId}/booked-seats` (công khai): ghế đã có người đặt của chuyến, dạng `{ "tripId": 3, "bookedSeats": ["1A1"] }`. Frontend dùng để tô xám ghế. `tripId` là **id số trong DB**, không phải mã chuyến `VN03`.
@@ -84,3 +84,7 @@ Tra cứu nhận số `0` hoặc `+84` và đối chiếu ở cùng dạng. PNR 
 ## A4 · VNPay Sandbox và email vé
 
 Xem cấu hình, API và cách đọc code theo sáu chương trong [A4-VNPAY.md](A4-VNPAY.md).
+
+## A5–A6 · Vé tại quầy và số liệu đơn
+
+Xem hợp đồng API, quy tắc hoàn tiền và cách tính số liệu theo sáu chương trong [A5-A6.md](A5-A6.md).
