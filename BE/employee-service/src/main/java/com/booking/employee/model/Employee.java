@@ -33,6 +33,39 @@ public class Employee {
     @Column(nullable = false, length = 30)
     private EmployeeStatus status = EmployeeStatus.WORKING;
 
+    @Column(length = 254)
+    private String email;
+    @Column(length = 100)
+    private String department;
+    @Column(columnDefinition = "text")
+    private String avatar;
+    @Column(name = "identity_card", length = 40)
+    private String identityCard;
+    @Column(length = 300)
+    private String address;
+    @Column(name = "start_date")
+    private java.time.LocalDate startDate;
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private java.time.Instant createdAt = java.time.Instant.now();
+
+    public void updateDetails(String email, String department, String avatar, String identityCard, String address,
+            java.time.LocalDate startDate) {
+        if (email != null) this.email = email.isBlank() ? null : email.strip();
+        if (department != null) this.department = department.strip();
+        if (avatar != null) this.avatar = avatar;
+        if (identityCard != null) this.identityCard = identityCard.strip();
+        if (address != null) this.address = address.strip();
+        if (startDate != null) this.startDate = startDate;
+    }
+
+    public String getEmail() { return email; }
+    public String getDepartment() { return department; }
+    public String getAvatar() { return avatar; }
+    public String getIdentityCard() { return identityCard; }
+    public String getAddress() { return address; }
+    public java.time.LocalDate getStartDate() { return startDate; }
+    public java.time.Instant getCreatedAt() { return createdAt; }
+
     protected Employee() {
     }
 

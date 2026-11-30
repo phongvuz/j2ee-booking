@@ -15,9 +15,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 
 /**
- * TẠM THỜI - bản tối giản để module Order chạy được.
- * Khi người phụ trách Trips/Buses push entity Trip đầy đủ lên develop,
- * hãy XÓA file này và dùng bản của họ (giữ nguyên tên getter dưới đây).
+ * Phần dữ liệu chuyến mà Booking cần đọc. TripService sở hữu lịch và phân công;
+ * Booking chỉ cập nhật kho ghế sau khi khóa cùng dòng trips trong PostgreSQL.
  */
 @Entity
 @Table(name = "trips")
@@ -32,6 +31,9 @@ public class Trip {
 
     @Column(name = "trip_code", nullable = false, length = 20)
     private String tripCode;
+
+    @Column(nullable = false, insertable = false, updatable = false)
+    private String status;
 
     @Column(nullable = false, length = 100)
     private String departure;
@@ -50,4 +52,13 @@ public class Trip {
 
     @Column(name = "empty_seats", nullable = false)
     private Integer emptySeats;
+
+    @Column(name = "driver_id", insertable = false, updatable = false)
+    private Long driverId;
+
+    @Column(name = "ends_at", insertable = false, updatable = false)
+    private java.time.Instant endsAt;
+
+    @Column(name = "bus_id", insertable = false, updatable = false)
+    private Long busId;
 }

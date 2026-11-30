@@ -18,7 +18,10 @@ public class OrderCreateRequest {
     @NotNull(message = "Thiếu mã chuyến")
     private Long tripId;
 
-    // TODO (sau khi có JWT): bỏ trường này, lấy user hiện tại từ SecurityContext
+    // Optional credential for the seat-selection session; never included in the response.
+    private java.util.UUID holdOwnerToken;
+
+    // BFF có JWT ADMIN truyền ID đã ánh xạ sau khi kiểm phiên/quyền sở hữu của khách.
     @NotNull(message = "Thiếu người đặt")
     private Long userId;
 

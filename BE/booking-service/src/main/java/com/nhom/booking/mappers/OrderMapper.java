@@ -5,6 +5,7 @@ import com.nhom.booking.entities.Order;
 import com.nhom.booking.entities.OrderSeat;
 import com.nhom.booking.entities.Trip;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public final class OrderMapper {
@@ -34,6 +35,7 @@ public final class OrderMapper {
                 .departureTime(trip.getDepartureTime())
                 .seats(seatCodes)
                 .totalPrice(order.getTotalPrice())
+                .refundDue(order.getRefundReference() == null ? order.getRefundAmount() : BigDecimal.ZERO)
                 .status(order.getStatus())
                 .bookingDate(order.getBookingDate())
                 .build();

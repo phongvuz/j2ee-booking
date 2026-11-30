@@ -20,6 +20,10 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
     boolean existsByTripCode(String tripCode);
     boolean existsByTripCodeAndIdNot(String tripCode, Long id);
     boolean existsByBusId(Long busId);
+
+    @Query(value = "SELECT EXISTS(SELECT 1 FROM trips WHERE bus_id = :id AND status IN ('OPEN','DEPARTED'))",
+            nativeQuery = true)
+    boolean hasScheduledBus(long id);
     boolean existsByBusIdAndDepartureDateAndDepartureTime(Long busId, LocalDate date, LocalTime time);
     boolean existsByBusIdAndDepartureDateAndDepartureTimeAndIdNot(
             Long busId, LocalDate date, LocalTime time, Long id);

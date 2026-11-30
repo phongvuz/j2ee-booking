@@ -12,6 +12,7 @@ import com.nhom.booking.exception.DuplicateResourceException;
 import com.nhom.booking.exception.InvalidStateException;
 import com.nhom.booking.exception.ResourceNotFoundException;
 import com.nhom.booking.repositories.OrderRepository;
+import com.nhom.booking.repositories.SeatHoldRepository;
 import com.nhom.booking.repositories.OrderSeatRepository;
 import com.nhom.booking.repositories.TripRepository;
 import com.nhom.booking.repositories.UserRepository;
@@ -43,6 +44,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrderServiceTest {
+    @Mock
+    private SeatHoldRepository seatHoldRepository;
 
     @Mock
     private OrderRepository orderRepository;
@@ -71,6 +74,10 @@ class OrderServiceTest {
         trip = new Trip();
         trip.setId(1L);
         trip.setTripCode("VN01");
+        trip.setStatus("OPEN");
+        trip.setDriverId(1L);
+        trip.setEndsAt(java.time.Instant.now().plusSeconds(86400));
+        trip.setBusId(2L);
         trip.setDeparture("SGN");
         trip.setDestination("DLT");
         trip.setDepartureDate(LocalDate.now().plusDays(3));
@@ -212,6 +219,8 @@ class OrderServiceTest {
 
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
         assertTrue(order.getSeats().isEmpty());
+        assertEquals("1A1,1A2", order.getOriginalSeats());
+        assertEquals(0, new BigDecimal("600000").compareTo(order.getRefundAmount()));
         assertEquals(20, trip.getEmptySeats());
     }
 

@@ -16,7 +16,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(TripSeatController.class)
+@WebMvcTest(value = TripSeatController.class, properties = {
+        "booking.jwt.issuer=https://issuer.test", "booking.jwt.jwks-uri=http://127.0.0.1:1/keys" })
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc(addFilters = false)
 class TripSeatControllerTest {
 
     @Autowired

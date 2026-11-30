@@ -15,31 +15,125 @@ import TripService.trip.entity.Trip;
 import TripService.trip.repository.TripRepository;
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class TripServiceApiTests {
 
+    private static final TestTokenIssuer ISSUER = new TestTokenIssuer();
+
+    @LocalServerPort
+    private int port;
+
+    @DynamicPropertySource
+    static void configureKeys(DynamicPropertyRegistry properties) {
+        properties.add("trip.jwt.issuer", () -> "https://issuer.test");
+        properties.add("trip.jwt.audience", () -> "trip-service");
+        properties.add("trip.jwt.jwks-uri", ISSUER::keysUrl);
+    }
+
+    @AfterAll
+    static void stopKeyServer() {
+        ISSUER.close();
+    }
+
+    @TestConfiguration
+    static class AdminClient {
+        @Bean
+        MockMvcBuilderCustomizer adminRequests() throws Exception {
+            var token = ISSUER.token("ADMIN", "trip-service", Instant.now().plusSeconds(3600));
+            return builder -> builder.defaultRequest(get("/").header("Authorization", "Bearer " + token));
+        }
+    }
+
+    @Test
+    void jwtProtectsAdministrationOverHttp() throws Exception {
+        var future = Instant.now().plusSeconds(600);
+        var client = ISSUER.token("CLIENT", "trip-service", future);
+        var admin = ISSUER.token("ADMIN", "trip-service", future);
+        for (String route : new String[]{"/api/trips", "/api/buses"}) {
+            assertThat(httpStatus("GET", route, null)).isEqualTo(401);
+            assertThat(httpStatus("POST", route, null)).isEqualTo(401);
+            assertThat(httpStatus("PUT", route + "/1", client)).isEqualTo(403);
+            assertThat(httpStatus("DELETE", route + "/1", client)).isEqualTo(403);
+            assertThat(httpStatus("GET", route, admin)).isEqualTo(200);
+        }
+        assertThat(httpStatus("POST", "/api/trips/1/open", client)).isEqualTo(403);
+        assertThat(httpStatus("GET", "/api/trips", "invalid")).isEqualTo(401);
+        assertThat(httpStatus("GET", "/api/trips", ISSUER.token("ADMIN", "employee-service", future))).isEqualTo(401);
+        assertThat(httpStatus("GET", "/api/trips", ISSUER.token("ADMIN", "trip-service",
+                Instant.now().minusSeconds(300)))).isEqualTo(401);
+        assertThat(httpStatus("GET", "/api/public/trips", null)).isEqualTo(200);
+    }
+
+    private int httpStatus(String method, String path, String token) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .method(method, HttpRequest.BodyPublishers.noBody());
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        }
+    }
+
+    @Test
+    void publishingAnExistingDraftMakesItVisibleToCustomers() throws Exception {
+        long bus = createBus("BUS-001", "51B-123.45", 22, BusStatus.ACTIVE);
+        long trip = createTrip("VN01", bus, "SGN", "DLT", LocalDate.now().plusYears(1).toString(), "21:00:00");
+        String path = "/api/public/trips/" + trip;
+        assertThat(httpStatus("GET", path, null)).isEqualTo(404);
+        mvc.perform(post("/api/trips/{id}/open", trip)).andExpect(status().isConflict());
+        assignTestDriver(trip);
+        mvc.perform(post("/api/trips/{id}/open", trip))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"));
+        assertThat(httpStatus("GET", path, null)).isEqualTo(200);
+    }
+
     @Autowired
     private MockMvc mvc;
+    @Autowired private JdbcClient dispatchDb;
+
+    private void assignTestDriver(long trip) {
+        long driver = TestDriver.id(dispatchDb);
+        dispatchDb.sql("""
+                UPDATE trips SET driver_id = ?, ends_at = ((departure_date + departure_time)
+                        AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '2 hours' WHERE id = ?
+                """).params(driver, trip).update();
+    }
 
     @Autowired
     private BusRepository busRepository;
@@ -326,6 +420,147 @@ class TripServiceApiTests {
                 {"busCode":"%s","plateNumber":"%s","type":"Limousine",
                  "seatCount":%d,"status":"%s"}
                 """.formatted(code, plate, seats, busStatus);
+    }
+
+    @Nested
+    @Import(AdminClient.class)
+    class Lifecycle {
+        @Autowired JdbcClient db;
+        private long bus;
+        private long trip;
+        private String date;
+
+        @BeforeEach
+        void createOpenTrip() throws Exception {
+            date = LocalDate.now().plusYears(1).toString();
+            bus = createBus("B2-BUS", "51B-999.01", 22, BusStatus.ACTIVE);
+            trip = createTrip("B2", bus, "SGN", "DLT", date, "10:00:00");
+            assignTestDriver(trip);
+            changeStatus("OPEN", 200);
+        }
+
+        @AfterEach
+        void removeTestOrders() {
+            db.sql("DELETE FROM orders WHERE trip_id = ?").param(trip).update();
+        }
+
+        @Test
+        void transitionsFollowDepartureTimeAndTerminalStates() throws Exception {
+            changeStatus("COMPLETED", 409);
+            changeStatus("DEPARTED", 409);
+            changeStatus("DRAFT", 200);
+            changeStatus("OPEN", 200);
+            db.sql("UPDATE trips SET departure_date = CURRENT_DATE - 1 WHERE id = ?").param(trip).update();
+            changeStatus("DEPARTED", 200);
+            changeStatus("DEPARTED", 200);
+            changeStatus("OPEN", 409);
+            changeStatus("CANCELLED", 409);
+            edit(bus, "HAN", 409);
+            changeStatus("COMPLETED", 200);
+            changeStatus("DRAFT", 409);
+        }
+
+        @Test
+        void paidTicketProtectsRouteTimeAndPriceButAllowsCompatibleBus() throws Exception {
+            long order = insertOrder("PAID", "1A1", 0);
+            db.sql("UPDATE trips SET empty_seats = 21 WHERE id = ?").param(trip).update();
+            long compatible = createBus("B2-OTHER", "51B-999.02", 22, BusStatus.ACTIVE);
+            long smaller = createBus("B2-SMALL", "51B-999.03", 12, BusStatus.ACTIVE);
+            edit(bus, "HAN", 409);
+            mvc.perform(put("/api/trips/{id}", trip).contentType(MediaType.APPLICATION_JSON)
+                    .content(tripJson("B2", bus, "SGN", "DLT", date, "11:00:00"))).andExpect(status().isConflict());
+            changeStatus("DRAFT", 409);
+            changeStatus("CANCELLED", 409);
+            edit(smaller, "DLT", 409);
+            db.sql("UPDATE buses SET seat_layout_version = 'OTHER_LAYOUT' WHERE id = ?").param(compatible).update();
+            edit(compatible, "DLT", 409);
+            db.sql("UPDATE buses SET seat_layout_version = 'ABC_ROW_V1' WHERE id = ?").param(compatible).update();
+            mvc.perform(put("/api/trips/{id}", trip).contentType(MediaType.APPLICATION_JSON)
+                    .content(tripJson("B2", compatible, "SGN", "DLT", date, "10:00:00").replace("300000.00", "400000.00")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.emptySeats").value(21))
+                    .andExpect(jsonPath("$.price").value(400000));
+            assertThat(db.sql("SELECT total_price FROM orders WHERE id = ?").param(order).query(BigDecimal.class).single())
+                    .isEqualByComparingTo("300000.00");
+        }
+
+        @Test
+        void publicSearchCountsOnlySeatsThatAreFreeToBook() throws Exception {
+            String publicTrip = "/api/public/trips/" + trip;
+            String hold = "/api/trips/" + trip + "/holds/1A1";
+            String owner = "{\"ownerToken\":\"9c09086f-b9d8-417a-bc2c-f1169a4756d9\"}";
+            mvc.perform(put(hold).contentType(MediaType.APPLICATION_JSON).content(owner)).andExpect(status().isOk());
+            mvc.perform(get(publicTrip)).andExpect(status().isOk()).andExpect(jsonPath("$.availableSeats").value(21));
+
+            db.sql("UPDATE trips SET empty_seats = 1 WHERE id = ?").param(trip).update();
+            mvc.perform(get(publicTrip)).andExpect(status().isNotFound());
+            mvc.perform(get("/api/public/trips")).andExpect(jsonPath("$.totalElements").value(0));
+            db.sql("UPDATE trip_seat_holds SET expires_at = CURRENT_TIMESTAMP WHERE trip_id = ?").param(trip).update();
+            mvc.perform(get(publicTrip)).andExpect(status().isOk()).andExpect(jsonPath("$.availableSeats").value(1));
+        }
+
+        @Test
+        void holdsBlockEditsCloseCancelAndDeletionUntilReleasedOrExpired() throws Exception {
+            long other = createBus("B2-OTHER", "51B-999.02", 22, BusStatus.ACTIVE);
+            String holder = "{\"ownerToken\":\"9c09086f-b9d8-417a-bc2c-f1169a4756d9\"}";
+            String path = "/api/trips/" + trip + "/holds/1A1";
+            mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(holder)).andExpect(status().isOk());
+            edit(other, "DLT", 409);
+            edit(bus, "HAN", 409);
+            changeStatus("DRAFT", 409);
+            changeStatus("CANCELLED", 409);
+            mvc.perform(delete("/api/trips/{id}", trip)).andExpect(status().isConflict());
+            mvc.perform(delete(path).contentType(MediaType.APPLICATION_JSON).content(holder)).andExpect(status().isNoContent());
+            edit(other, "DLT", 200);
+            mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(holder)).andExpect(status().isOk());
+            db.sql("UPDATE trip_seat_holds SET expires_at = CURRENT_TIMESTAMP - interval '1 second' WHERE trip_id = ?")
+                    .param(trip).update();
+            changeStatus("CANCELLED", 200);
+            changeStatus("OPEN", 409);
+            mvc.perform(delete("/api/trips/{id}", trip)).andExpect(status().isNoContent());
+        }
+
+        @Test
+        void cancellationRequiresRefundConfirmationAndRetainsTicketHistory() throws Exception {
+            long order = insertOrder("CANCELLED", "1A1", 300000);
+            changeStatus("DRAFT", 409);
+            changeStatus("CANCELLED", 409);
+            String path = "/api/trips/" + trip + "/refunds/" + order + "/confirmation";
+            for (int retry = 0; retry < 2; retry++) {
+                mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"receipt-123\"}"))
+                        .andExpect(status().isNoContent());
+            }
+            mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"different\"}"))
+                    .andExpect(status().isConflict());
+            long other = createBus("B2-OTHER", "51B-999.02", 22, BusStatus.ACTIVE);
+            edit(other, "DLT", 200);
+            db.sql("UPDATE orders SET original_seats = '1Z1' WHERE id = ?").param(order).update();
+            edit(bus, "DLT", 409);
+            changeStatus("CANCELLED", 200);
+            mvc.perform(delete("/api/trips/{id}", trip)).andExpect(status().isConflict());
+        }
+
+        private long insertOrder(String state, String seats, int refund) {
+            db.sql("""
+                    INSERT INTO users(username,password_hash,role) VALUES ('b2-test','unused','CLIENT')
+                    ON CONFLICT(username) DO NOTHING
+                    """).update();
+            return db.sql("""
+                    INSERT INTO orders(pnr_code,customer_name,customer_phone,trip_id,user_id,total_price,status,original_seats,refund_amount)
+                    SELECT 'B2-TEST','Test','0900000000',?,id,300000,?,?,? FROM users WHERE username='b2-test'
+                    RETURNING id
+                    """).params(trip, state, seats, refund).query(Long.class).single();
+        }
+
+        private void changeStatus(String next, int expected) throws Exception {
+            mvc.perform(patch("/api/trips/{id}/status", trip).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"status\":\"" + next + "\"}")).andExpect(status().is(expected));
+        }
+
+        private void edit(long busId, String destination, int expected) throws Exception {
+            mvc.perform(put("/api/trips/{id}", trip).contentType(MediaType.APPLICATION_JSON)
+                    .content(tripJson("B2", busId, "SGN", destination, date, "10:00:00")))
+                    .andExpect(status().is(expected));
+        }
     }
 
     private String tripJson(String code, long busId, String departure, String destination,

@@ -29,6 +29,7 @@ public class TripMapper {
     public TripResponse toResponse(Trip trip) {
         return new TripResponse(trip.getId(), trip.getTripCode(), busMapper.toResponse(trip.getBus()),
                 trip.getDeparture(), trip.getDestination(), trip.getDepartureDate(),
-                trip.getDepartureTime(), trip.getPrice(), trip.getEmptySeats());
+                trip.getDepartureTime(), trip.getPrice(), trip.getEmptySeats(), trip.getStatus(),
+                trip.getDriverId(), trip.getEndsAt());
     }
 }

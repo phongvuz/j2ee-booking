@@ -1,8 +1,11 @@
 package TripService.trip.entity;
 
 import TripService.bus.entity.Bus;
+import TripService.common.exception.BusinessConflictException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -13,6 +16,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import org.hibernate.annotations.Formula;
 
 @Entity
 @Table(name = "trips")
@@ -47,6 +51,45 @@ public class Trip {
     @Column(name = "empty_seats", nullable = false)
     private int emptySeats;
 
+    @Column(name = "driver_id")
+    private Long driverId;
+
+    @Column(name = "ends_at")
+    private java.time.Instant endsAt;
+
+    public void assign(Long driverId, java.time.Instant endsAt) {
+        this.driverId = driverId;
+        this.endsAt = endsAt;
+    }
+
+    public Long getDriverId() { return driverId; }
+    public java.time.Instant getEndsAt() { return endsAt; }
+
+    // Ghế chưa bán vẫn có thể đang được một khách khác giữ trong lúc chọn vé.
+    @Formula("""
+            {alias}.empty_seats - (select count(*) from trip_seat_holds h
+            where h.trip_id = {alias}.id and h.expires_at > statement_timestamp())
+            """)
+    private int availableSeats;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private TripStatus status = TripStatus.DRAFT;
+
+    public void changeStatus(TripStatus next) {
+        requireTransition(next);
+        status = next;
+    }
+
+    public void requireTransition(TripStatus next) {
+        if (!status.allows(next)) {
+            throw new BusinessConflictException(
+                    "Cannot change trip from " + status + " to " + next + ".");
+        }
+    }
+
+    public TripStatus getStatus() { return status; }
+
     protected Trip() {
     }
 
@@ -76,4 +119,5 @@ public class Trip {
     public LocalTime getDepartureTime() { return departureTime; }
     public BigDecimal getPrice() { return price; }
     public int getEmptySeats() { return emptySeats; }
+    public int getAvailableSeats() { return availableSeats; }
 }

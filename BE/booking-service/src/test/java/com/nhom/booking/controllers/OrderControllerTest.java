@@ -28,7 +28,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(OrderController.class)
+@WebMvcTest(value = OrderController.class, properties = {
+        "booking.jwt.issuer=https://issuer.test", "booking.jwt.jwks-uri=http://127.0.0.1:1/keys" })
+// Hợp đồng controller dùng service giả; JWT được kiểm tra bằng HTTP ở BE/tests/integration.cjs.
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc(addFilters = false)
 class OrderControllerTest {
 
     private static final String VALID_CREATE_BODY = """

@@ -30,6 +30,7 @@ public class GlobalExceptionHandler {
 
         Map<String, Object> body = body(HttpStatus.BAD_REQUEST, "Dữ liệu đầu vào không hợp lệ");
         body.put("details", details);
+        body.put("errors", details);
         return ResponseEntity.badRequest().body(body);
     }
 
@@ -96,6 +97,9 @@ public class GlobalExceptionHandler {
     private Map<String, Object> body(HttpStatus status, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status.value());
+        body.put("type", "about:blank");
+        body.put("title", status.getReasonPhrase());
+        body.put("detail", message);
         body.put("error", status.getReasonPhrase());
         body.put("message", message);
         return body;

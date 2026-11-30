@@ -3,6 +3,11 @@ package TripService.trip.controller;
 import TripService.common.dto.PageResponse;
 import TripService.trip.dto.TripRequest;
 import TripService.trip.dto.TripResponse;
+import TripService.trip.dto.TripStatusRequest;
+import TripService.trip.dto.RefundConfirmation;
+import TripService.trip.entity.TripStatus;
+import java.security.Principal;
+import org.springframework.web.bind.annotation.PatchMapping;
 import TripService.trip.service.TripService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -41,6 +46,23 @@ public class TripController {
     @GetMapping("/{id}")
     public TripResponse getById(@PathVariable @Positive Long id) {
         return tripService.getById(id);
+    }
+
+    @PostMapping("/{id}/open")
+    public TripResponse openForSale(@PathVariable @Positive Long id) {
+        return tripService.changeStatus(id, TripStatus.OPEN);
+    }
+
+    @PatchMapping("/{id}/status")
+    public TripResponse changeStatus(@PathVariable @Positive long id, @Valid @RequestBody TripStatusRequest request) {
+        return tripService.changeStatus(id, request.status());
+    }
+
+    @PutMapping("/{id}/refunds/{orderId}/confirmation")
+    public ResponseEntity<Void> confirmRefund(@PathVariable @Positive long id, @PathVariable @Positive long orderId,
+            @Valid @RequestBody RefundConfirmation request, Principal admin) {
+        tripService.confirmRefund(id, orderId, request.reference().strip(), admin.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping

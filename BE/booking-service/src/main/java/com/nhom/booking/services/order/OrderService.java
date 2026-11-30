@@ -18,6 +18,7 @@ import com.nhom.booking.mappers.OrderMapper;
 import com.nhom.booking.repositories.OrderRepository;
 import com.nhom.booking.repositories.OrderSeatRepository;
 import com.nhom.booking.repositories.TripRepository;
+import com.nhom.booking.repositories.SeatHoldRepository;
 import com.nhom.booking.repositories.UserRepository;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ public class OrderService implements IOrder {
     private final OrderRepository orderRepository;
     private final OrderSeatRepository orderSeatRepository;
     private final TripRepository tripRepository;
+    private final SeatHoldRepository seatHoldRepository;
     private final UserRepository userRepository;
     private final PnrGenerator pnrGenerator;
 
@@ -138,7 +140,10 @@ public class OrderService implements IOrder {
                         "Không tìm thấy chuyến xe với id: " + request.getTripId()));
 
         LocalDateTime departureTime = LocalDateTime.of(trip.getDepartureDate(), trip.getDepartureTime());
-        if (!departureTime.isAfter(LocalDateTime.now())) {
+        if (!"OPEN".equals(trip.getStatus()) || trip.getDriverId() == null || trip.getEndsAt() == null) {
+            throw new InvalidStateException("Chuyến xe chưa mở bán hoặc đã đóng bán");
+        }
+        if (!departureTime.isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) {
             throw new IllegalArgumentException("Chuyến xe đã khởi hành, không thể đặt vé");
         }
 
@@ -146,8 +151,7 @@ public class OrderService implements IOrder {
             throw new IllegalArgumentException("Chuyến này chỉ còn " + trip.getEmptySeats() + " ghế trống");
         }
 
-        // TODO: kiểm tra mã ghế có tồn tại trong xe của chuyến (theo bus.seat_count)
-        //       sau khi nhóm thống nhất quy ước mã ghế.
+        seatHoldRepository.claimForBooking(trip.getId(), trip.getBusId(), seatCodes, request.getHoldOwnerToken());
         List<String> takenSeats = orderSeatRepository.findTakenSeatCodes(trip.getId(), seatCodes);
         if (!takenSeats.isEmpty()) {
             throw new DuplicateResourceException("Ghế đã có người đặt: " + String.join(", ", takenSeats));
@@ -161,7 +165,9 @@ public class OrderService implements IOrder {
         order.setUser(user);
         order.setTotalPrice(trip.getPrice().multiply(BigDecimal.valueOf(seatCodes.size())));
         order.setStatus(OrderStatus.PENDING);
-        order.setBookingDate(LocalDateTime.now());
+        order.setOriginalSeats(String.join(",", seatCodes));
+        order.setRefundAmount(BigDecimal.ZERO);
+        order.setBookingDate(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
 
         for (String code : seatCodes) {
             OrderSeat seat = new OrderSeat();
@@ -205,6 +211,7 @@ public class OrderService implements IOrder {
                             + order.getStatus() + ")");
         }
         order.setStatus(OrderStatus.PAID);
+        order.setPaidAt(java.time.Instant.now());
         return OrderMapper.toDTO(order);
     }
 
@@ -225,7 +232,7 @@ public class OrderService implements IOrder {
     @Override
     @Transactional(readOnly = true)
     public List<Long> findExpiredOrderIds(int timeoutMinutes) {
-        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(timeoutMinutes);
+        LocalDateTime cutoff = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusMinutes(timeoutMinutes);
         return orderRepository.findIdsByStatusAndBookingDateBefore(OrderStatus.PENDING, cutoff);
     }
 
@@ -259,7 +266,9 @@ public class OrderService implements IOrder {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến xe với id: " + tripId));
 
         trip.setEmptySeats(trip.getEmptySeats() + order.getSeats().size());
-        order.getSeats().clear(); // orphanRemoval: xóa các dòng order_seats
+        order.setOriginalSeats(String.join(",", order.getSeats().stream().map(OrderSeat::getSeatCode).toList()));
+        order.setRefundAmount(order.getStatus() == OrderStatus.PAID ? order.getTotalPrice() : BigDecimal.ZERO);
+        order.getSeats().clear(); // trả ghế; originalSeats vẫn giữ được lịch sử
         order.setStatus(OrderStatus.CANCELLED);
     }
 

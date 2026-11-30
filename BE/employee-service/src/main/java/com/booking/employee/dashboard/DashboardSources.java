@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -36,18 +37,46 @@ class DashboardSources {
         client = RestClient.builder().requestFactory(factory).build();
     }
 
-    OrderTotals orders(Instant from, Instant to, String token) {
+    OrdersResponse orders(Instant from, Instant to, String token) {
         var data = read("Orders", ordersUrl, Map.of("fromInclusive", from, "toExclusive", to), token,
                 OrdersResponse.class);
-        if (data.revenueVnd() == null) {
+        if (data.revenueVnd() == null || data.receivedVnd() == null || data.refundedVnd() == null
+                || data.amountDue() == null || data.refundDue() == null || data.daily() == null
+                || data.monthly() == null || data.recentOrders() == null) {
             throw unavailable("Orders");
         }
-        return new OrderTotals(data.revenueVnd(), count(data.ticketsSold(), "Orders"));
+        count(data.ticketsSold(), "Orders");
+        count(data.totalUsers(), "Orders");
+        if (data.receivedVnd().signum() < 0 || data.refundedVnd().signum() < 0
+                || data.amountDue().signum() < 0 || data.refundDue().signum() < 0
+                || data.receivedVnd().subtract(data.refundedVnd()).compareTo(data.revenueVnd()) != 0) {
+            throw unavailable("Orders");
+        }
+        validatePeriods(data.daily());
+        validatePeriods(data.monthly());
+        return data;
     }
 
-    long activeBuses(String token) {
+    private void validatePeriods(List<Period> periods) {
+        for (Period period : periods) {
+            if (period == null || period.period() == null || period.period().isBlank()
+                    || period.receivedVnd() == null || period.refundedVnd() == null || period.revenueVnd() == null
+                    || period.ticketsSold() == null || period.ticketsSold() < 0
+                    || period.receivedVnd().signum() < 0 || period.refundedVnd().signum() < 0
+                    || period.receivedVnd().subtract(period.refundedVnd()).compareTo(period.revenueVnd()) != 0) {
+                throw unavailable("Orders");
+            }
+        }
+    }
+
+    BusesResponse buses(String token) {
         var data = read("Buses", busesUrl, Map.of(), token, BusesResponse.class);
-        return count(data.activeBuses(), "Buses");
+        count(data.activeBuses(), "Buses");
+        count(data.maintenanceBuses(), "Buses");
+        count(data.inactiveBuses(), "Buses");
+        count(data.totalTrips(), "Buses");
+        if (data.maintenancePlates() == null) throw unavailable("Buses");
+        return data;
     }
 
     private <T> T read(String source, String url, Map<String, ?> params, String token, Class<T> type) {
@@ -87,12 +116,12 @@ class DashboardSources {
                 "Không lấy được số liệu từ " + source + ".");
     }
 
-    record OrderTotals(BigDecimal revenueVnd, long ticketsSold) {
-    }
-
-    private record OrdersResponse(BigDecimal revenueVnd, BigDecimal ticketsSold) {
-    }
-
-    private record BusesResponse(BigDecimal activeBuses) {
-    }
+    record Period(String period, BigDecimal receivedVnd, BigDecimal refundedVnd, Long ticketsSold, BigDecimal revenueVnd) {}
+    record RecentOrder(long id, String pnrCode, String customerName, long tripId, String tripCode,
+            BigDecimal totalPrice, String status, String bookedAt, String originalSeats) {}
+    record OrdersResponse(BigDecimal revenueVnd, BigDecimal ticketsSold, BigDecimal receivedVnd,
+            BigDecimal refundedVnd, BigDecimal refundDue, BigDecimal amountDue, BigDecimal totalUsers,
+            List<Period> daily, List<Period> monthly, List<RecentOrder> recentOrders) {}
+    record BusesResponse(BigDecimal activeBuses, BigDecimal maintenanceBuses, BigDecimal inactiveBuses,
+            BigDecimal totalTrips, List<String> maintenancePlates) {}
 }

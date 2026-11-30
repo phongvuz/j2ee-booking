@@ -19,7 +19,7 @@ class TripServiceApplicationTests {
 	void usesPostgreSqlInDedicatedTestSchema() throws Exception {
 		try (var connection = dataSource.getConnection()) {
 			assertThat(connection.getMetaData().getDatabaseProductName()).isEqualTo("PostgreSQL");
-			assertThat(connection.getSchema()).isEqualTo("tripservice_test");
+			assertThat(connection.getSchema()).isEqualTo("tripservice_lifecycle_test");
 		}
 	}
 

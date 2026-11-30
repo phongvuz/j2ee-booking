@@ -29,7 +29,7 @@ public class OrderController {
 
     private final IOrder orderService;
 
-    // TODO (sau khi có JWT): chỉ ADMIN được gọi endpoint này
+    // API quản trị: SecurityConfig yêu cầu JWT ADMIN cho mọi endpoint đơn bên dưới, trừ /search.
     @GetMapping
     public ResponseEntity<PageResponse<OrderDTO>> getOrders(
             @RequestParam(required = false) String keyword,
@@ -45,33 +45,32 @@ public class OrderController {
         return ResponseEntity.ok(orderService.lookup(pnr, phone));
     }
 
-    // TODO (sau khi có JWT): chỉ chủ đơn hoặc ADMIN được xem
+    // BFF quản trị xem đơn theo ID.
     @GetMapping("/{id}")
     public ResponseEntity<OrderDTO> getOrderById(@PathVariable Long id) {
         return ResponseEntity.ok(orderService.getById(id));
     }
 
-    // TODO (sau khi có JWT): yêu cầu đăng nhập, user lấy từ token thay vì body
+    // BFF tin cậy tạo đơn với userId đã ánh xạ; chưa công khai luồng khách hàng bằng JWT.
     @PostMapping
     public ResponseEntity<OrderDTO> createOrder(@Valid @RequestBody OrderCreateRequest request) {
         OrderDTO created = orderService.create(request);
         return ResponseEntity.created(URI.create("/api/v1/orders/" + created.getId())).body(created);
     }
 
-    // TODO (sau khi có JWT): chỉ ADMIN
     @PutMapping("/{id}")
     public ResponseEntity<OrderDTO> updateOrder(@PathVariable Long id,
                                                 @Valid @RequestBody OrderUpdateRequest request) {
         return ResponseEntity.ok(orderService.update(id, request));
     }
 
-    // TODO (sau khi có JWT): chỉ ADMIN (hoặc gắn với cổng thanh toán)
+    // ADMIN ghi nhận thanh toán; tích hợp cổng thanh toán là một hợp đồng riêng.
     @PatchMapping("/{id}/pay")
     public ResponseEntity<OrderDTO> payOrder(@PathVariable Long id) {
         return ResponseEntity.ok(orderService.pay(id));
     }
 
-    // TODO (sau khi có JWT): chủ đơn hoặc ADMIN. Đây là xóa mềm (đổi sang CANCELLED).
+    // Xóa mềm: đổi sang CANCELLED và trả ghế trong cùng giao dịch.
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> cancelOrder(@PathVariable Long id) {
         orderService.cancel(id);

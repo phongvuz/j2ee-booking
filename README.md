@@ -10,6 +10,8 @@ j2ee-booking/
 │   ├── package.json
 │   └── package-lock.json
 ├── BE/                  # Backend độc lập
+│   ├── booking-service/ # Đơn vé, tiền thu/hoàn, Flyway
+│   ├── employee-service/ # Nhân sự và Dashboard
 │   └── TripService/     # Spring Boot quản lý xe và chuyến đi
 │       ├── src/main/    # Mã nguồn và cấu hình PostgreSQL
 │       ├── src/test/    # Kiểm thử tích hợp API
@@ -35,7 +37,11 @@ Có thể vào `FE/` rồi chạy trực tiếp `npm ci`, `npm run dev`, `npm ru
 
 ## Backend
 
-Xem [BE/TripService/README.md](BE/TripService/README.md). Backend Spring Boot
-quản lý xe và chuyến đi trong cùng một service, cung cấp API CRUD và tìm kiếm,
-sử dụng PostgreSQL. Hướng dẫn cấu hình, API và kiểm thử nằm trong tài liệu backend.
-`FE/app/lib/db.ts` là dữ liệu mẫu của giao diện; thay bằng lời gọi API khi có backend.
+Backend hiện gồm **TripService** (xe/chuyến), **employee-service** (nhân sự/Dashboard)
+và **booking-service** (đơn vé/nguồn thống kê). Xem [BE/README.md](BE/README.md) để chạy
+Compose chung và kiểm thử tích hợp PostgreSQL. Kết quả B1–B6 và hợp đồng ghép FE nằm tại
+[BE/docs/acceptance.md](BE/docs/acceptance.md) và [BE/docs/fe-handoff.md](BE/docs/fe-handoff.md).
+Lệnh npm ở gốc chạy `FE/`; `FE/frontend/` là bản thứ hai cần đối chiếu khi ghép.
+
+FE hiện dùng Prisma/MySQL. Việc chuyển sang Spring phải ghép cả route API và trang
+server theo tài liệu bàn giao, đồng thời đối chiếu ID, vé và giữ ghế.

@@ -19,7 +19,7 @@
     <description>He thong dat ve xe khach - J2EE</description>
 
     <properties>
-        <java.version>17</java.version>
+        <java.version>21</java.version>
         <lombok.version>1.18.42</lombok.version>
     </properties>
 
@@ -78,8 +78,10 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- TODO (Nguoi 4): them spring-boot-starter-security, jjwt-api/impl/jackson
-             khi lam Auth. Xem project mau CNLT-HD-T7 de lay phien ban. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
