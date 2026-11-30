@@ -1,12 +1,15 @@
 package com.booking.employee.service;
 
 import com.booking.employee.dto.EmployeeRequest;
+import com.booking.employee.dto.EmployeeResponse;
+import com.booking.employee.mapper.EmployeeMapper;
 import com.booking.employee.model.Employee;
 import com.booking.employee.model.EmployeeStatus;
 import com.booking.employee.repository.EmployeeRepository;
 import java.sql.SQLException;
 import java.util.EnumMap;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,16 +17,18 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@RequiredArgsConstructor
 public class EmployeeService {
 
     private final EmployeeRepository employees;
+    private final EmployeeMapper mapper;
 
-    public EmployeeService(EmployeeRepository employees) {
-        this.employees = employees;
+    public List<EmployeeResponse> list() {
+        return employees.findAll().stream().map(mapper::toResponse).toList();
     }
 
-    public List<Employee> list() {
-        return employees.findAll();
+    public EmployeeResponse get(Long id) {
+        return mapper.toResponse(find(id));
     }
 
     public record EmployeePage(List<Employee> content, int page, int size, long totalElements, int totalPages) {}
@@ -52,7 +57,7 @@ public class EmployeeService {
     }
 
     public boolean isDriverEligible(Long id) {
-        var employee = employees.findById(id).orElseThrow(EmployeeService::notFound);
+        var employee = find(id);
         String role = employee.getRole().strip();
         return employee.getStatus() == EmployeeStatus.WORKING
                 && driverRole(role);
@@ -66,13 +71,12 @@ public class EmployeeService {
     }
 
     @Transactional
-    public Employee update(Long id, EmployeeRequest request) {
-        request.validate();
+    public EmployeeResponse update(Long id, EmployeeRequest request) {
         Employee employee = findForUpdate(id);
         if (!driverRole(request.role())) requireUnassigned(id);
         applyDetails(employee, request);
         employee.updateProfile(request.msnv(), request.name(), request.role(), request.phone());
-        return save(employee);
+        return mapper.toResponse(save(employee));
     }
 
     @Transactional
@@ -83,22 +87,22 @@ public class EmployeeService {
     }
 
     @Transactional
-    public Employee updateWorkStatus(Long id, String status) {
-        if (!"WORKING".equals(status) && !"ON_LEAVE".equals(status)) {
+    public EmployeeResponse updateWorkStatus(Long id, EmployeeStatus status) {
+        if (status != EmployeeStatus.WORKING && status != EmployeeStatus.ON_LEAVE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trạng thái phải là WORKING hoặc ON_LEAVE.");
         }
         Employee employee = findForUpdate(id);
         if (employee.getStatus() == EmployeeStatus.RESIGNED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Nhân viên đã nghỉ việc.");
         }
+<<<<<<< HEAD
         if ("ON_LEAVE".equals(status)) requireUnassigned(id);
         employee.updateWorkStatus(EmployeeStatus.valueOf(status));
         return employee;
+=======
+        return mapper.toResponse(employee);
     }
 
-    private boolean driverRole(String role) {
-        return role.strip().equalsIgnoreCase("Tài xế") || role.strip().equalsIgnoreCase("Driver");
-    }
 
     private void requireUnassigned(long id) {
         if (employees.hasScheduledTrips(id)) {

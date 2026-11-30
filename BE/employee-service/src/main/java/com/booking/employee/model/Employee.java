@@ -8,9 +8,14 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "employees")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Employee {
 
     @Id
@@ -86,29 +91,5 @@ public class Employee {
 
     public void updateWorkStatus(EmployeeStatus status) {
         this.status = status;
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public String getMsnv() {
-        return msnv;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public String getRole() {
-        return role;
-    }
-
-    public String getPhone() {
-        return phone;
-    }
-
-    public EmployeeStatus getStatus() {
-        return status;
     }
 }

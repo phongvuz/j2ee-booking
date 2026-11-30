@@ -45,7 +45,15 @@ async function read(baseUrl, path, status, token = admin) {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     const response = await fetch(baseUrl + path, { headers, signal: AbortSignal.timeout(12000) });
     assert.equal(response.status, status, path);
-    return response.text().then((body) => body ? JSON.parse(body) : null);
+    const body = await response.json();
+    if (status >= 400) {
+        assert.match(response.headers.get('content-type'), /^application\/problem\+json/);
+        assert.equal(body.status, status);
+        assert.ok(body.detail);
+        return body;
+    }
+    assert.ok(Object.hasOwn(body, 'data'));
+    return body.data;
 }
 
 async function main() {
@@ -90,6 +98,7 @@ async function main() {
             await read(backend, path, 403, staff);
             await read(backend, path, 403, client);
             await read(backend, `${path}?from=2026-11-26`, 400);
+            await read(backend, `${path}?from=invalid&to=2026-11-26`, 400);
             await read(backend, `${path}?from=2026-11-27&to=2026-11-26`, 400);
             assert.equal(ordersQuery, undefined);
 

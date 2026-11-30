@@ -1,5 +1,6 @@
 package com.booking.employee.dashboard;
 
+import com.booking.employee.dto.ApiResponse;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,9 +19,10 @@ class DashboardController {
     }
 
     @GetMapping("/dashboard/stats")
-    DashboardService.Stats stats(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                                 @AuthenticationPrincipal Jwt jwt) {
-        return dashboard.stats(from, to, jwt.getTokenValue());
+    ApiResponse<DashboardService.Stats> stats(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @AuthenticationPrincipal Jwt jwt) {
+        return new ApiResponse<>(dashboard.stats(from, to, jwt.getTokenValue()));
     }
 }

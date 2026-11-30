@@ -179,3 +179,18 @@ Khi kỳ thống kê rỗng, upstream trả `0` cho các trường tương ứng
 mvn package
 node tests/dashboard-api-smoke.cjs
 ```
+
+## Bước 5 — Đối chiếu sáu chương Spring Boot
+
+| Chương | Minh chứng trong Employee Service |
+| --- | --- |
+| 1. Kiến trúc Spring Boot | [`@SpringBootApplication`](src/main/java/com/booking/employee/EmployeeServiceApplication.java) bật component scan và auto-configuration. Spring quản lý controller, service, mapper và repository rồi inject các dependency qua constructor. |
+| 2. RESTful API | [EmployeeController](src/main/java/com/booking/employee/controller/EmployeeController.java) dùng `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. Thêm `GET /employees/{id}` để đọc chi tiết và làm đích của header `Location` khi `POST` trả `201`. `DELETE` chuyển hồ sơ sang `RESIGNED` và trả `204` với thân rỗng. |
+| 3. Validation, Enum và Response | [`EmployeeRequest`](src/main/java/com/booking/employee/dto/EmployeeRequest.java) dùng Bean Validation để chặn trường rỗng, quá dài hoặc chứa ký tự NUL trước khi ghi DB. `PATCH` nhận enum `EmployeeStatus`. [`ApiResponse`](src/main/java/com/booking/employee/dto/ApiResponse.java) đặt dữ liệu thành công của Employees và Dashboard trong `data`. |
+| 4. Exception Handling | [`GlobalExceptionHandler`](src/main/java/com/booking/employee/controller/GlobalExceptionHandler.java) dùng `@RestControllerAdvice` để trả lỗi RFC 9457, kèm danh sách `errors` theo trường khi Bean Validation thất bại. [Cấu hình bảo mật](src/main/java/com/booking/employee/config/SecurityConfig.java) chuyển lỗi `401` và `403` vào cùng cơ chế và giữ header Bearer. |
+| 5. Lombok và MapStruct | [`pom.xml`](pom.xml) cấu hình annotation processors. Lombok sinh getter và constructor. [`EmployeeMapper`](src/main/java/com/booking/employee/mapper/EmployeeMapper.java) sinh mã chuyển từ request DTO sang Entity và từ Entity sang response DTO khi biên dịch để API không cần serialize entity JPA. |
+| 6. JPA và Hibernate | [`Employee`](src/main/java/com/booking/employee/model/Employee.java) ánh xạ bảng PostgreSQL và lưu enum theo tên. [`EmployeeRepository`](src/main/java/com/booking/employee/repository/EmployeeRepository.java) khóa bản ghi trong giao dịch cập nhật và đếm theo trạng thái bằng một truy vấn JPQL `GROUP BY` tại DB. |
+
+Client gọi Spring Boot đọc phản hồi thành công từ `data`. Lỗi dùng `application/problem+json` với `status` và `detail`. Chạy lại [bộ kiểm thử HTTP](tests/dashboard-api-smoke.cjs) bằng lệnh trên với PostgreSQL tạm có bảng `employees` theo [migration V1](../booking-service/src/main/resources/db/migration/V1__create_tables.sql). Bộ kiểm thử Dashboard cũng chạy [bộ kiểm thử Employees](tests/employee-api-smoke.ps1).
+
+**Kiểm tra.** `mvn package` và cả hai bộ kiểm thử HTTP đều đạt trên JDK 21 và PostgreSQL 18.3 tạm. Dữ liệu mẫu có đủ `WORKING`, `ON_LEAVE` và `RESIGNED`. Dashboard gọi Orders và Buses giả lập. Trên Windows, đặt `JAVA_HOME` trỏ đến JDK 21 để bộ kiểm thử khởi chạy và dừng đúng tiến trình Java.

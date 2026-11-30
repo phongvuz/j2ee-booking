@@ -1,8 +1,7 @@
 package com.booking.employee.dto;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.util.StringUtils;
-import org.springframework.web.server.ResponseStatusException;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
 public record EmployeeRequest(String msnv, String name, String role, String phone, String email,
         String department, String avatar, String identityCard, String address, java.time.LocalDate startDate) {
