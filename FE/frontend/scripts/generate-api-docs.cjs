@@ -339,7 +339,7 @@ function main() {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.writeFileSync(destination, content, "utf8");
   }
-  process.stdout.write("Generated documentation/api/openapi.json and README.md.\n");
+  process.stdout.write("Generated documentation/api/openapi.json and README-Khang.md.\n");
 }
 
 if (require.main === module) {

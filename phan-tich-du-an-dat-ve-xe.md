@@ -147,7 +147,7 @@ pom.xml
 | Trip Service | 2 | Spring Web cho API `/trips`. Spring Data JPA và PostgreSQL lưu chuyến, thông tin ghế và phân công. Đề xuất lưu `driverId` và gọi Employee Service để kiểm tra tài xế còn làm việc trước khi phân công. |
 | Bus Service | 2 | Spring Web cho API `/buses`. Spring Data JPA và PostgreSQL lưu thông tin xe, sức chứa và trạng thái hoạt động. Cung cấp dữ liệu xe cho Trip Service. |
 | Employee Service | 3 | Spring Web cho API `/employees`. Spring Data JPA và PostgreSQL lưu hồ sơ, vai trò nghiệp vụ và trạng thái làm việc. Khi nhân viên nghỉ việc, cập nhật trạng thái để giữ lịch sử phân công. |
-| Module `dashboard` | 3 | Spring Web cho API `GET /dashboard/stats`. Chạy trong `BE/employee-service`, dùng chung lần triển khai với Employee Service. Logic tổng hợp đặt trong package `com.booking.employee.dashboard`. |
+| Module `dashboard` | 3 | Spring Web cho API `GET /dashboard/stats`. Chạy trong `BE/employee-module`, dùng chung lần triển khai với Employee Service. Logic tổng hợp đặt trong package `com.booking.employee.dashboard`. |
 | Auth Service | 4 | Spring Security OAuth2 Client cho đăng nhập Google. Spring Data JPA và PostgreSQL lưu tài khoản và quyền. Cấp JWT để các service nghiệp vụ xác thực và kiểm tra quyền tại API. |
 
 Thành viên 2 và 3 thống nhất cách xử lý khi tài xế xin nghỉ nhưng còn chuyến sắp chạy.

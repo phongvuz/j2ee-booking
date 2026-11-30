@@ -3,7 +3,7 @@ import { getOrderById, updateOrderStatus, deleteOrder } from "@/services/orderSe
 import { NextRequest, NextResponse } from "next/server";
 import type { BookingStatus } from "@/types";
 
-// Bài thực hành: docs/exercises/orders/README.md
+// Bài thực hành: docs/exercises/orders/README-Khang.md
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 

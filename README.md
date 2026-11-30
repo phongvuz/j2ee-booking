@@ -35,7 +35,7 @@ Có thể vào `FE/` rồi chạy trực tiếp `npm ci`, `npm run dev`, `npm ru
 
 ## Backend
 
-Xem [BE/TripService/README.md](BE/TripService/README.md). Backend Spring Boot
+Xem [BE/TripService/README.md](BE/booking-module/README-Khang.md). Backend Spring Boot
 quản lý xe và chuyến đi trong cùng một service, cung cấp API CRUD và tìm kiếm,
 sử dụng PostgreSQL. Hướng dẫn cấu hình, API và kiểm thử nằm trong tài liệu backend.
 `FE/app/lib/db.ts` là dữ liệu mẫu của giao diện; thay bằng lời gọi API khi có backend.
