@@ -64,10 +64,15 @@ test("booking API rejects legacy codes before creating bookings", async () => {
   const calls = [];
   const route = load("app/api/bookings/route.ts", {
     "@/lib/admin-api": apiHelpers,
-    "@/lib/session": { getCurrentCustomer: async () => null },
+    "@/lib/session": { getCurrentCustomer: async () => null, ensureSessionConfigured() {} },
+    "@/lib/booking-access": { grantBookingAccess() {} },
     "@/services/bookingService": { createBooking: async (input) => { calls.push(input); return { tripId: input.tripId, pnr: "NHAXE-42-TEST" }; } },
   });
   const input = { seats: ["A01"], fullName: "Khách hàng", phone: "0901234567" };
+  const injected = await route.POST(new Request("http://localhost/api/bookings", {
+    method: "POST", body: JSON.stringify({ ...input, tripId: 42, userId: 99 }),
+  }));
+  assert.equal(injected.status, 400);
   for (const tripId of ["42", "OLD-CODE", 0, 1.5, 42]) {
     const response = await route.POST(new Request("http://localhost/api/bookings", { method: "POST", body: JSON.stringify({ ...input, tripId }) }));
     assert.equal(response.status, tripId === 42 ? 201 : 400);

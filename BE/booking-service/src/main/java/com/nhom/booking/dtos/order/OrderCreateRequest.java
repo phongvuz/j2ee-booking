@@ -18,10 +18,6 @@ public class OrderCreateRequest {
     @NotNull(message = "Thiếu mã chuyến")
     private Long tripId;
 
-    // TODO (sau khi có JWT): bỏ trường này, lấy user hiện tại từ SecurityContext
-    @NotNull(message = "Thiếu người đặt")
-    private Long userId;
-
     @NotBlank(message = "Vui lòng nhập họ tên")
     @Size(max = 150, message = "Họ tên tối đa 150 ký tự")
     private String customerName;

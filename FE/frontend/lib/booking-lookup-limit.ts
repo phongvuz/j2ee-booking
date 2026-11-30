@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalizeBookingPhone } from "@/lib/booking-phone";
 
 interface LookupLimitOptions {
   phoneLimit?: number;
@@ -16,9 +17,9 @@ function key(kind: string, value: string) {
   return createHash("sha256").update(`${kind}:${value}`).digest("hex");
 }
 
-// Forwarded headers must be set by the deployment proxy. The phone limit also
-// applies when a caller changes source addresses or no proxy address is present.
-export function bookingLookupSource(request: Request) {
+// Chỉ tin địa chỉ do proxy đã cấu hình ghi đè.
+export function bookingLookupSource(request: Request, trustProxy = process.env.BOOKING_TRUST_PROXY === "true") {
+  if (!trustProxy) return "unknown";
   return (request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     request.headers.get("x-real-ip")?.trim() || "unknown").slice(0, 256);
 }
@@ -37,7 +38,7 @@ export function createBookingLookupLimiter({
     }
 
     const limits = [
-      { key: key("phone", phone.trim().replace(/^\+84/, "0")), limit: phoneLimit },
+      { key: key("phone", normalizeBookingPhone(phone) ?? phone), limit: phoneLimit },
       { key: key("source", source), limit: sourceLimit },
     ];
     let retryAfter = 0;
@@ -66,5 +67,5 @@ export function createBookingLookupLimiter({
   };
 }
 
-// One bounded store per Node process; deployments with multiple workers need a shared store.
+// ponytail: mỗi tiến trình giữ bộ đếm riêng. Dùng kho chung khi triển khai nhiều worker.
 export const checkBookingLookupLimit = createBookingLookupLimiter();

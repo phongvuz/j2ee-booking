@@ -1,11 +1,14 @@
 package com.nhom.booking.controllers;
 
+import com.nhom.booking.config.SecurityConfig;
 import com.nhom.booking.dtos.order.BookedSeatsDTO;
 import com.nhom.booking.exception.ResourceNotFoundException;
 import com.nhom.booking.interfaces.order.IOrder;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(TripSeatController.class)
+@Import(SecurityConfig.class)
 class TripSeatControllerTest {
 
     @Autowired
@@ -24,6 +28,8 @@ class TripSeatControllerTest {
 
     @MockitoBean
     private IOrder orderService;
+    @MockitoBean
+    private JwtDecoder decoder;
 
     @Test
     void shouldReturnBookedSeats() throws Exception {

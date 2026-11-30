@@ -6,9 +6,16 @@ import com.nhom.booking.dtos.order.OrderDTO;
 import com.nhom.booking.dtos.order.OrderUpdateRequest;
 import com.nhom.booking.entities.OrderStatus;
 import com.nhom.booking.interfaces.order.IOrder;
+import com.nhom.booking.services.order.BookingLookupLimit;
+import com.nhom.booking.services.order.BookingPhone;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -21,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/orders")
@@ -28,53 +36,87 @@ import java.net.URI;
 public class OrderController {
 
     private final IOrder orderService;
+    private final BookingLookupLimit lookupLimit;
 
-    // TODO (sau khi có JWT): chỉ ADMIN được gọi endpoint này
     @GetMapping
     public ResponseEntity<PageResponse<OrderDTO>> getOrders(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) OrderStatus status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(orderService.getOrders(keyword, status, page, size));
+        return ResponseEntity.ok(orderService.getOrders(keyword, status, page, size, null));
+    }
+
+    @GetMapping("/mine")
+    public PageResponse<OrderDTO> getMyOrders(
+            JwtAuthenticationToken session,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return orderService.getOrders(null, null, page, size, customerId(session));
     }
 
     // Công khai: tra cứu bằng PNR + SĐT
     @GetMapping("/search")
-    public ResponseEntity<OrderDTO> lookup(@RequestParam String pnr, @RequestParam String phone) {
-        return ResponseEntity.ok(orderService.lookup(pnr, phone));
+    public ResponseEntity<?> lookup(@RequestParam(defaultValue = "") String pnr,
+                                    @RequestParam(defaultValue = "") String phone,
+                                    HttpServletRequest request) {
+        String normalizedPhone = BookingPhone.normalize(phone);
+        if (normalizedPhone != null && !pnr.isBlank() && pnr.trim().length() <= 30) {
+            int retryAfter = lookupLimit.retryAfter(normalizedPhone, request.getRemoteAddr());
+            if (retryAfter > 0) {
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .header(HttpHeaders.RETRY_AFTER, Integer.toString(retryAfter))
+                        .body(Map.of("status", 429, "error", "Too Many Requests",
+                                "message", "Bạn tra cứu quá nhiều lần. Vui lòng thử lại sau."));
+            }
+        }
+        return ResponseEntity.ok(orderService.lookup(pnr.trim(), normalizedPhone));
     }
 
-    // TODO (sau khi có JWT): chỉ chủ đơn hoặc ADMIN được xem
     @GetMapping("/{id}")
-    public ResponseEntity<OrderDTO> getOrderById(@PathVariable Long id) {
-        return ResponseEntity.ok(orderService.getById(id));
+    public ResponseEntity<OrderDTO> getOrderById(@PathVariable Long id, JwtAuthenticationToken session) {
+        return ResponseEntity.ok(orderService.getById(id, customerId(session)));
     }
 
-    // TODO (sau khi có JWT): yêu cầu đăng nhập, user lấy từ token thay vì body
     @PostMapping
-    public ResponseEntity<OrderDTO> createOrder(@Valid @RequestBody OrderCreateRequest request) {
-        OrderDTO created = orderService.create(request);
+    public ResponseEntity<OrderDTO> createOrder(@Valid @RequestBody OrderCreateRequest request,
+                                                JwtAuthenticationToken session) {
+        Long ownerId = customerId(session);
+        String staffSubject = staffSubject(session);
+        if (session != null && ownerId == null && staffSubject == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản không có quyền đặt vé");
+        }
+        OrderDTO created = orderService.create(request, ownerId, staffSubject);
         return ResponseEntity.created(URI.create("/api/v1/orders/" + created.getId())).body(created);
     }
 
-    // TODO (sau khi có JWT): chỉ ADMIN
     @PutMapping("/{id}")
     public ResponseEntity<OrderDTO> updateOrder(@PathVariable Long id,
-                                                @Valid @RequestBody OrderUpdateRequest request) {
-        return ResponseEntity.ok(orderService.update(id, request));
+                                                @Valid @RequestBody OrderUpdateRequest request,
+                                                JwtAuthenticationToken session) {
+        return ResponseEntity.ok(orderService.update(id, request, staffSubject(session)));
     }
 
-    // TODO (sau khi có JWT): chỉ ADMIN (hoặc gắn với cổng thanh toán)
     @PatchMapping("/{id}/pay")
-    public ResponseEntity<OrderDTO> payOrder(@PathVariable Long id) {
-        return ResponseEntity.ok(orderService.pay(id));
+    public ResponseEntity<OrderDTO> payOrder(@PathVariable Long id, JwtAuthenticationToken session) {
+        return ResponseEntity.ok(orderService.pay(id, staffSubject(session)));
     }
 
-    // TODO (sau khi có JWT): chủ đơn hoặc ADMIN. Đây là xóa mềm (đổi sang CANCELLED).
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> cancelOrder(@PathVariable Long id) {
-        orderService.cancel(id);
+    public ResponseEntity<Void> cancelOrder(@PathVariable Long id, JwtAuthenticationToken session) {
+        orderService.cancel(id, customerId(session), staffSubject(session));
         return ResponseEntity.noContent().build();
+    }
+
+    private Long customerId(JwtAuthenticationToken session) {
+        return hasRole(session, "ROLE_CLIENT") ? Long.valueOf(session.getToken().getSubject()) : null;
+    }
+
+    private String staffSubject(JwtAuthenticationToken session) {
+        return hasRole(session, "ROLE_STAFF") ? session.getToken().getSubject() : null;
+    }
+
+    private boolean hasRole(JwtAuthenticationToken session, String role) {
+        return session != null && session.getAuthorities().stream().anyMatch(it -> role.equals(it.getAuthority()));
     }
 }

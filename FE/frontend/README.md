@@ -103,7 +103,8 @@ Màu thương hiệu và font được cấu hình trong `app/globals.css` và `
 
 ## Tra cứu, tài khoản và tìm chuyến
 
-- Tra cứu công khai yêu cầu cả PNR và số điện thoại hành khách khớp chính xác, giới hạn 20 lượt/phút/số điện thoại và 60 lượt/phút/nguồn. Giới hạn chạy trong từng tiến trình Node; triển khai nhiều worker cần bộ đếm dùng chung và proxy quản lý địa chỉ nguồn. Lịch sử `/bookings` chỉ hiển thị vé thuộc tài khoản đang đăng nhập.
+- Tra cứu công khai yêu cầu PNR và số điện thoại hành khách. Đầu số `+84` và `0` được đối chiếu như nhau. Sai PNR hoặc sai số đều nhận cùng lỗi. Giới hạn là 20 lượt/phút/số điện thoại và 60 lượt/phút/nguồn. Mỗi tiến trình Node giữ bộ đếm riêng. Mặc định các yêu cầu chia sẻ một giới hạn nguồn. Đặt `BOOKING_TRUST_PROXY=true` khi reverse proxy ghi đè `X-Forwarded-For` và `X-Real-IP`.
+- Lịch sử `/bookings` chỉ hiển thị vé thuộc phiên đang đăng nhập. Khách vãng lai nhận cookie HttpOnly cho lượt vừa đặt, có hạn 24 giờ. Tra cứu đúng cũng cấp cookie để mở trang kết quả và xem thanh toán trên trình duyệt hiện tại. Đăng ký cùng số điện thoại giữ nguyên quyền của đơn vãng lai.
 - Đặt vé vãng lai không đăng ký số điện thoại hành khách thành tài khoản. Khi đăng ký bằng số từng dùng mua vé, tài khoản mới không tự nhận lịch sử vé cũ; khách vẫn tra cứu bằng PNR và số điện thoại.
 - Tìm chuyến chỉ trả chuyến chưa xuất bến và còn ghế. Bộ lọc giờ dùng giờ Việt Nam; bộ lọc loại xe dựa trên `bus.type` của xe được gán. Bộ lọc và phân trang được giữ trong URL.
 - API chuyến công khai hỗ trợ phân trang; chế độ quản trị yêu cầu `admin=true` và xác thực ADMIN.

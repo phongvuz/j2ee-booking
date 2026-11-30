@@ -30,6 +30,10 @@ function passwordVersion(passwordHash: string) {
   return sign(`password:${passwordHash}`);
 }
 
+export function bookingAccessSignature(pnr: string, expiresAt: string) {
+  return sign("booking:" + pnr + ":" + expiresAt);
+}
+
 export function createSessionToken(userId: number, passwordHash: string, now = Date.now()) {
   if (!Number.isSafeInteger(userId) || userId <= 0 || !passwordHash || !Number.isSafeInteger(now) || now < 0) {
     throw new Error("Invalid session credentials");

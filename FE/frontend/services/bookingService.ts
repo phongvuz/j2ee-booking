@@ -9,6 +9,7 @@ import { assertTripId } from "@/lib/trip-id";
 import { assertTripPrice } from "@/lib/money";
 import { broadcastSeatRefresh } from "@/lib/sse";
 import { createGuestPhone } from "@/lib/guest-account";
+import { normalizeBookingPhone } from "@/lib/booking-phone";
 import type { CreateBookingInput, BookingResult } from "@/types";
 
 class BookingConflictError extends BusinessError {
@@ -44,7 +45,8 @@ export async function createBooking(
     throw new BusinessError("Vé mới phải chờ thanh toán hoặc đã thanh toán.");
   if (status === "CONFIRMED" && !input.actorId) throw new BusinessError("Thu tiền tại quầy cần tài khoản nhân viên xử lý.");
   const fullName = input.fullName.trim();
-  const phone = input.phone.trim();
+  const phone = normalizeBookingPhone(input.phone);
+  if (!phone) throw new BusinessError("Số điện thoại không hợp lệ.");
   const guestPassword = await hashPassword(randomBytes(32).toString("hex"));
 
   const result = await runTransaction(async (tx) => {
@@ -152,11 +154,12 @@ export async function getBookings({
   limit = 50,
 }: GetBookingsFilter = {}) {
   const reference = pnr.trim();
-  const passengerPhone = phone.trim();
-  if (!reference || reference.length > 191 || !/^(?:0|\+84)[0-9]{9}$/.test(passengerPhone))
+  const passengerPhone = normalizeBookingPhone(phone);
+  if (!reference || reference.length > 191 || !passengerPhone)
     throw new BusinessError("Nhập mã đặt chỗ và số điện thoại hợp lệ.");
   const bookings = await prisma.booking.findMany({
-    where: { pnr: reference, passengerPhone },
+    // Dữ liệu cũ có thể lưu đầu số +84.
+    where: { pnr: reference, passengerPhone: { in: [passengerPhone, "+84" + passengerPhone.slice(1)] } },
     orderBy: { createdAt: "desc" },
     take: positiveInteger(limit, 50, 100),
     select: {

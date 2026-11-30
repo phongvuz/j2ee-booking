@@ -55,15 +55,16 @@ public class OrderService implements IOrder {
 
     @Override
     @Transactional(readOnly = true)
-    public OrderDTO getById(Long id) {
+    public OrderDTO getById(Long id, Long ownerId) {
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> orderNotFound(id));
+        checkOwner(order, ownerId);
         return OrderMapper.toDTO(order);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<OrderDTO> getOrders(String keyword, OrderStatus status, int page, int size) {
+    public PageResponse<OrderDTO> getOrders(String keyword, OrderStatus status, int page, int size, Long ownerId) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "bookingDate"));
@@ -71,6 +72,9 @@ public class OrderService implements IOrder {
         Specification<Order> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
+            if (ownerId != null) {
+                predicates.add(cb.equal(root.get("user").get("id"), ownerId));
+            }
             if (status != null) {
                 predicates.add(cb.equal(root.get("status"), status));
             }
@@ -91,11 +95,16 @@ public class OrderService implements IOrder {
     @Override
     @Transactional(readOnly = true)
     public OrderDTO lookup(String pnr, String phone) {
-        // Thông báo chung, không tiết lộ là sai PNR hay sai SĐT
+        String normalizedPhone = BookingPhone.normalize(phone);
+        if (pnr == null || pnr.isBlank() || pnr.length() > 30 || normalizedPhone == null) {
+            throw lookupNotFound();
+        }
         Order order = orderRepository
-                .findByPnrCodeIgnoreCaseAndCustomerPhone(pnr.trim(), phone.trim())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé với thông tin đã nhập"));
-        return OrderMapper.toDTO(order);
+                .findByPnrCodeIgnoreCaseAndCustomerPhone(pnr.trim(), normalizedPhone)
+                .orElseThrow(this::lookupNotFound);
+        OrderDTO result = OrderMapper.toDTO(order);
+        result.setUserId(null);
+        return result;
     }
 
     @Override
@@ -122,15 +131,15 @@ public class OrderService implements IOrder {
 
     @Override
     @Transactional
-    public OrderDTO create(OrderCreateRequest request) {
+    public OrderDTO create(OrderCreateRequest request, Long ownerId, String staffSubject) {
         List<String> seatCodes = request.getSeats();
         if (new HashSet<>(seatCodes).size() != seatCodes.size()) {
             throw new IllegalArgumentException("Danh sách ghế bị trùng nhau");
         }
 
-        User user = userRepository.findById(request.getUserId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy người dùng với id: " + request.getUserId()));
+        User user = ownerId == null ? null : userRepository.findById(ownerId)
+                .filter(account -> "CLIENT".equals(account.getRole()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản đặt vé"));
 
         // Khóa dòng chuyến: các lần đặt/hủy cùng chuyến sẽ được xử lý lần lượt
         Trip trip = tripRepository.findByIdForUpdate(request.getTripId())
@@ -156,9 +165,10 @@ public class OrderService implements IOrder {
         Order order = new Order();
         order.setPnrCode(generateUniquePnr());
         order.setCustomerName(request.getCustomerName().trim());
-        order.setCustomerPhone(request.getCustomerPhone().trim());
+        order.setCustomerPhone(requirePhone(request.getCustomerPhone()));
         order.setTrip(trip);
         order.setUser(user);
+        order.setProcessedBy(staffSubject);
         order.setTotalPrice(trip.getPrice().multiply(BigDecimal.valueOf(seatCodes.size())));
         order.setStatus(OrderStatus.PENDING);
         order.setBookingDate(LocalDateTime.now());
@@ -185,19 +195,20 @@ public class OrderService implements IOrder {
 
     @Override
     @Transactional
-    public OrderDTO update(Long id, OrderUpdateRequest request) {
+    public OrderDTO update(Long id, OrderUpdateRequest request, String staffSubject) {
         Order order = getOrderForUpdate(id);
         if (order.getStatus() == OrderStatus.CANCELLED) {
             throw new InvalidStateException("Không thể sửa đơn đã hủy");
         }
         order.setCustomerName(request.getCustomerName().trim());
-        order.setCustomerPhone(request.getCustomerPhone().trim());
+        order.setCustomerPhone(requirePhone(request.getCustomerPhone()));
+        order.setProcessedBy(staffSubject);
         return OrderMapper.toDTO(order);
     }
 
     @Override
     @Transactional
-    public OrderDTO pay(Long id) {
+    public OrderDTO pay(Long id, String staffSubject) {
         Order order = getOrderForUpdate(id);
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new InvalidStateException(
@@ -205,17 +216,22 @@ public class OrderService implements IOrder {
                             + order.getStatus() + ")");
         }
         order.setStatus(OrderStatus.PAID);
+        order.setProcessedBy(staffSubject);
         return OrderMapper.toDTO(order);
     }
 
     @Override
     @Transactional
-    public void cancel(Long id) {
+    public void cancel(Long id, Long ownerId, String staffSubject) {
         Order order = getOrderForUpdate(id);
+        checkOwner(order, ownerId);
         if (order.getStatus() == OrderStatus.CANCELLED) {
             throw new InvalidStateException("Đơn đã được hủy trước đó");
         }
         cancelAndReleaseSeats(order);
+        if (staffSubject != null) {
+            order.setProcessedBy(staffSubject);
+        }
     }
 
     // =====================================================================
@@ -250,6 +266,24 @@ public class OrderService implements IOrder {
 
     private ResourceNotFoundException orderNotFound(Long id) {
         return new ResourceNotFoundException("Không tìm thấy đơn hàng với id: " + id);
+    }
+
+    private void checkOwner(Order order, Long ownerId) {
+        if (ownerId != null && (order.getUser() == null || !ownerId.equals(order.getUser().getId()))) {
+            throw orderNotFound(order.getId());
+        }
+    }
+
+    private ResourceNotFoundException lookupNotFound() {
+        return new ResourceNotFoundException("Không tìm thấy vé với thông tin đã nhập");
+    }
+
+    private String requirePhone(String phone) {
+        String normalized = BookingPhone.normalize(phone);
+        if (normalized == null) {
+            throw new IllegalArgumentException("Số điện thoại không hợp lệ");
+        }
+        return normalized;
     }
 
     /** Đổi sang CANCELLED, xóa ghế của đơn (trả ghế) và cộng lại số ghế trống của chuyến. */

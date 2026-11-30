@@ -1923,7 +1923,7 @@
         "tags": [
           "bookings"
         ],
-        "description": "Không yêu cầu phiên tài khoản.\n\nYêu cầu đồng thời PNR và phone. Không có cơ chế liệt kê công khai toàn bộ vé. HTTP 429 có Retry-After khi vượt giới hạn tra cứu.",
+        "description": "Không yêu cầu phiên tài khoản.\n\nYêu cầu đồng thời PNR và phone. Đầu số +84 và 0 được đối chiếu như nhau. Tra cứu đúng cấp cookie mở trang kết quả của PNR. HTTP 429 có Retry-After khi vượt giới hạn.",
         "security": [],
         "x-access": "public",
         "x-source": "app/api/bookings/route.ts",
@@ -1965,6 +1965,16 @@
           },
           "400": {
             "description": "JSON, tham số hoặc dữ liệu không hợp lệ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2614,9 +2624,9 @@
         "tags": [
           "payments"
         ],
-        "description": "Không yêu cầu phiên tài khoản.\n\nTrả trạng thái thanh toán và các khoản received, refunded, refundDue, amountDue từ sổ thu/hoàn. bookingStatus là CONFIRMED, PENDING hoặc UNAVAILABLE. Cần biết mã PNR.",
+        "description": "Yêu cầu phiên của chủ đơn hoặc cookie HttpOnly của đúng lượt đặt.\n\nTrả trạng thái thanh toán và các khoản received, refunded, refundDue, amountDue. bookingStatus là CONFIRMED, PENDING hoặc UNAVAILABLE.",
         "security": [],
-        "x-access": "public",
+        "x-access": "booking",
         "x-source": "app/api/payments/status/route.ts",
         "parameters": [
           {
@@ -2779,6 +2789,26 @@
             "schema": {
               "type": "string",
               "description": "Công khai: limousine,sleeper,other; phân tách bằng dấu phẩy hoặc lặp tham số."
+            }
+          },
+          {
+            "name": "maxPrice",
+            "in": "query",
+            "required": false,
+            "description": "Công khai: giá vé tối đa.",
+            "schema": {
+              "type": "string",
+              "description": "Công khai: giá vé tối đa."
+            }
+          },
+          {
+            "name": "minSeats",
+            "in": "query",
+            "required": false,
+            "description": "Công khai: số ghế trống tối thiểu.",
+            "schema": {
+              "type": "string",
+              "description": "Công khai: số ghế trống tối thiểu."
             }
           },
           {
@@ -2975,6 +3005,74 @@
           }
         },
         "x-required-role": "ADMIN"
+      }
+    },
+    "/api/trips/{id}/availability": {
+      "get": {
+        "operationId": "get_api_trips_id_availability",
+        "summary": "Xem tình trạng chỗ trống của chuyến",
+        "tags": [
+          "trips"
+        ],
+        "description": "Không yêu cầu phiên tài khoản.",
+        "security": [],
+        "x-access": "public",
+        "x-source": "app/api/trips/[id]/availability/route.ts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID nguyên dương, tối đa 2147483647.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Yêu cầu thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON, tham số hoặc dữ liệu không hợp lệ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi máy chủ hoặc cấu hình.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/trips/{id}/holds": {
@@ -4207,9 +4305,9 @@
         "tags": [
           "payments"
         ],
-        "description": "Không yêu cầu phiên tài khoản.\n\nChỉ hoạt động khi PAYMENT_DEMO_ENABLED=true và cấu hình VietQR hợp lệ. Đây là giả lập, không gọi ngân hàng hoặc xác minh tiền thực nhận. Server tự tính tiền; từ chối vé hết hạn, bị hủy hoặc đã xuất bến. Cần biết PNR; endpoint không yêu cầu tài khoản admin.\n\nYêu cầu ghi phải cùng origin với ứng dụng; gửi Content-Type: application/json nếu có body. Cookie do trình duyệt quản lý.",
+        "description": "Yêu cầu phiên của chủ đơn hoặc cookie HttpOnly của đúng lượt đặt.\n\nDemo hoạt động khi PAYMENT_DEMO_ENABLED=true và cấu hình VietQR hợp lệ. Server tự tính tiền và từ chối vé hết hạn, bị hủy hoặc đã xuất bến.\n\nYêu cầu ghi phải cùng origin với ứng dụng; gửi Content-Type: application/json nếu có body. Cookie do trình duyệt quản lý.",
         "security": [],
-        "x-access": "public",
+        "x-access": "booking",
         "x-source": "app/api/payments/demo/confirm/route.ts",
         "requestBody": {
           "required": true,
@@ -4807,7 +4905,8 @@
           "seats",
           "fullName",
           "phone"
-        ]
+        ],
+        "additionalProperties": false
       },
       "OfflineBookingInput": {
         "type": "object",
@@ -5141,9 +5240,10 @@
       "SeatInteractionInput": {
         "type": "object",
         "properties": {
-          "seatNumber": {
-            "type": "string",
-            "pattern": "^[ABC][0-9]{2}$"
+          "tripId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
           },
           "clientId": {
             "type": "string",
@@ -5151,10 +5251,9 @@
             "maxLength": 80,
             "pattern": "^[a-zA-Z0-9_-]+$"
           },
-          "tripId": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 2147483647
+          "seatNumber": {
+            "type": "string",
+            "pattern": "^[ABC][0-9]{2}$"
           },
           "type": {
             "type": "string",
@@ -5165,9 +5264,9 @@
           }
         },
         "required": [
-          "seatNumber",
-          "clientId",
           "tripId",
+          "clientId",
+          "seatNumber",
           "type"
         ],
         "additionalProperties": false
@@ -5207,9 +5306,10 @@
           {
             "type": "object",
             "properties": {
-              "seatNumber": {
-                "type": "string",
-                "pattern": "^[ABC][0-9]{2}$"
+              "tripId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
               },
               "clientId": {
                 "type": "string",
@@ -5217,10 +5317,9 @@
                 "maxLength": 80,
                 "pattern": "^[a-zA-Z0-9_-]+$"
               },
-              "tripId": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 2147483647
+              "seatNumber": {
+                "type": "string",
+                "pattern": "^[ABC][0-9]{2}$"
               },
               "type": {
                 "type": "string",
@@ -5236,9 +5335,9 @@
               }
             },
             "required": [
-              "seatNumber",
-              "clientId",
               "tripId",
+              "clientId",
+              "seatNumber",
               "type",
               "timestamp"
             ],
@@ -5920,7 +6019,7 @@
   "x-generation": {
     "command": "node scripts/generate-api-docs.cjs",
     "check": "node scripts/generate-api-docs.cjs --check",
-    "operationCount": 47,
+    "operationCount": 48,
     "sourceSha256": {
       "app/api/admin/dispatch/route.ts": "d54f9fce53649a773acc123fc5dddee279ddd44e202f8ba13aaddd4547f21c58",
       "app/api/admin/orders/[id]/payment/route.ts": "d6484106109920342b945956364066bd3ef01d980db8f943c5902d0a0e8bb773",
@@ -5931,7 +6030,7 @@
       "app/api/auth/logout/route.ts": "29d4c3eab91606c62a902f07345add4fb4ccdd31da2cb6a3d0eaef98d2f6ce27",
       "app/api/auth/register/route.ts": "fc251ad0ed30572db4d66a82a3df4aeedf5f410144b0996e804fe6f569b9d296",
       "app/api/auth/session/route.ts": "77f119a4f56df18bd679df2ce03e26f7b68eab5636327fec8d3ebe1bb8493b14",
-      "app/api/bookings/route.ts": "439a58c38580a691324845b3f71b215432511526c26731d0567894d7fb9edce2",
+      "app/api/bookings/route.ts": "689753075c07370027d9f5c53bb49b61b9f5464c102612b3fb01fef13c60aca2",
       "app/api/buses/[id]/route.ts": "329df77ca507ee790783db6e51462f559f07be0a58de14749440a35cc1a08819",
       "app/api/buses/[id]/status/route.ts": "ecf4108262478d0798cd3838b19a336f3caf4696741ab675d4190af18d1df92e",
       "app/api/buses/route.ts": "96875a3f286d3c7d8f829f7a06ec4cb3de7a5a980cf964fd6c2a512d48e89501",
@@ -5940,15 +6039,16 @@
       "app/api/employees/[id]/status/route.ts": "cb288c8af67f78160010cb8e7287872442d030628a37d65769f23b5345db0649",
       "app/api/employees/route.ts": "3f938f45481cd73e2befbccef8e8995f49207116b4c697493945670c8025583c",
       "app/api/openapi/route.ts": "399a6fca3ddc82788ef8539dce0e80d0d5701c0f9c595cea7ba58cc9b71c8082",
-      "app/api/payments/demo/confirm/route.ts": "93b27c6276a883a1a8de80405e85a828422b39abe998d0c8253cd6544bdab8d1",
-      "app/api/payments/status/route.ts": "a7de6994b0ad1c3691632122ddb6767a90c96c0dd6ca72272f1e4164b8b4771e",
+      "app/api/payments/demo/confirm/route.ts": "278e3dc567262acf4ac2a99d261c1c607f58e3987969fa079e9b5ec09c9c7cf5",
+      "app/api/payments/status/route.ts": "a2d78c610c2bea4670fc627677ecb3711fbf85736123ccda03f0f26fa16335e3",
       "app/api/seats/hold/route.ts": "aaca3498c043153c303ca38c0d289227210d57eb1d3eeeb9036dc15bf40e7e98",
+      "app/api/trips/[id]/availability/route.ts": "10352f01a71435100b379d8df5cc7ef824744ff34fab23798b4efb4ceff48ce3",
       "app/api/trips/[id]/holds/route.ts": "f96521219c14d9e88b5a819aa9faf8b73422f879923bdaf1851a6dbc69818fb2",
       "app/api/trips/[id]/route.ts": "8b41df91baa5febff87646b451d5e72d501b682a72f104c48c9c642c94228a31",
       "app/api/trips/[id]/seat-events/route.ts": "94d44e5de5ac6b05cc51ad98ff1a0bd21732547020e6cf8a5ca92c9472f4ecd6",
       "app/api/trips/[id]/stream/route.ts": "d4490ed2d4b369bb90ee4bf719b470ed7ed662f303bf83db3cb5724830bea228",
       "app/api/trips/locations/route.ts": "7f9b0f824a92b431690f3eb7f5a56b271754156b468db21ccbbec119794fbe64",
-      "app/api/trips/route.ts": "434ce979c22892527c3f89a8fe720a5b1bd7046ad44365e99289bd5fbdeadac2",
+      "app/api/trips/route.ts": "cd8e5e93edfe5a08a2379f1528660d1bbaf8cd2dafe795464f37a7702f308ad2",
       "app/api/users/[id]/role/route.ts": "1967399716e40e17cf8809b52c2d84545b47d16c22de619af7dd05c3bff2f792",
       "app/api/users/[id]/route.ts": "d67f00ded0db5e3fef73f8eebd6d5af5a511461488dce1e2635c499f69839d70",
       "app/api/users/route.ts": "6a0acf89ba3e43ae0983e44fc9ed852b8553ddee3abca11fd1e3147a80293181",
@@ -5958,24 +6058,24 @@
       "lib/query-params.ts": "11f59f4d9c6f8fc64af87ef20ab89f65f9cecb034867a6af72f48d33cc8fdd4f",
       "lib/request-origin.ts": "89134178ab322b5c332f40626df8b5ee66838b38fa02f73e6723411812608f05",
       "lib/seat-session.ts": "38948d97ee00eafa364cf9e64e1a72c8f59fe81950f4e65553d07e364e44d0a6",
-      "lib/session.ts": "2a43a11596e58dbf5c5c3f4ea3e01da07c080eb60c423ff76d15fdd479de1941",
+      "lib/session.ts": "b07218372d2093d83e0620c8df18b7f5779e987c3a3cef97be7f8d56099a5911",
       "lib/trip-id.ts": "c80bc9868965941876d4220fe76c56e658fe2922a7696af1ef2108f0c277ab2f",
       "lib/trip-search.ts": "013c206ed4e4f6b5d73d731e0fc2b3db1e366688f443018aa66e1cc7ffa869a7",
       "lib/validations/bus.ts": "2a56cf69cc168fde7b5810f4c69feae4d2a3a1f65b8da3dce1e5d2e0a4bd8f1e",
       "lib/validations/employee.ts": "695959f702ae6e7a3a5c1f9b582ed47e7cc860379e9214a402df9e833f3c7e25",
-      "lib/validations/order.ts": "23374721bcd5ac7bc6762814d405f9a0157a39deb10db7038d9a8d6c261d93cb",
+      "lib/validations/order.ts": "1dfd4f1871c6be05773d737c41c1b4f3f69d71b2bc22314de330b17502e7428e",
       "lib/validations/profile.ts": "238be8a75708dccd601b4a55c30c6daf6d2c6557a09fb254f240ada3d5c748da",
       "lib/validations/register.ts": "8024f790afdd149b4a9c424ce013f18f8e59b8ca94424aff1c0f3475f71bc4e7",
-      "lib/validations/seat-realtime.ts": "f68778065a6f6677c2ab0932ffba4958f9d27d2f3bfcbcc83c9a16b8738142e2",
+      "lib/validations/seat-realtime.ts": "f753739f97cbeb582a5cbdd98d31581afbcbd90dde534fa25f7ba690fc1e68e5",
       "lib/validations/trip.ts": "b642659c1618ec0b4f41a64bf6cde29d59bb02ac466b44405994f3e71fb19a02",
       "lib/validations/user.ts": "959c6e107d6ecb52039a31fadf78042d885e6281a9a2dc5040a19de6b1ac4833",
       "lib/vietqr.ts": "adb9e0a12b9ab148d631b08c566f678f31b9053246446e6ab2390c818e734a86",
       "proxy.ts": "aaa6978cb4e935103d225531e5103b4324790ff2d77ebda63b6d5b8adac738b2",
-      "scripts/api-docs-metadata.cjs": "e00c1044655585c5ded1948c3976cd9193939dbee20a522b7fb64dac152fc644",
-      "scripts/generate-api-docs.cjs": "4a824d4177086278de54f435dd899108d1380e47e6fdb98aa437209349555e2e",
+      "scripts/api-docs-metadata.cjs": "488966d55946839e3bee71313169eaeca271c4ed7be78747d3ab26c5b2391274",
+      "scripts/generate-api-docs.cjs": "ead1bd40340a5eaf7d44c0ef7abffb3e357a9420d5d68e23523ee590bb5d6853",
       "services/bookingExpiryService.ts": "1a32e91498ee190b5ea054240539e065ae88c7eee49834d2b15664bf81bdc9c7",
       "services/bookingFinanceService.ts": "8c852ce3115f7e2c44a36e2a9c482083612a5008ad951a181c4fe8b0b2ee4b73",
-      "services/bookingService.ts": "6225ecb4cc655ec59f824c13cd42e02baa9a4bc36a1070b7c06e6204cab60508",
+      "services/bookingService.ts": "9b69830856beabd22f040dac73b966b677cb8b00cb8f77813ffb70c5188b07bb",
       "services/busService.ts": "338c33fb3883dcb5e3d38d342222038fed4f6ca9f193a6e0ad7e5041c527ecde",
       "services/clientBusService.ts": "9efc2eddc6a17048a567eb6d05b0910f4ffdd3605a85ab7108b68fe4e5a7e157",
       "services/clientEmployeeService.ts": "48ce9c4d5ced830980fa3f471985ec2d57c230594eb4cea608c6df5e13413cf3",
@@ -5987,7 +6087,7 @@
       "services/orderService.ts": "667502659cc213ba4acc401534269df64ed1fdda46f063c0fba28568c9bc6f0e",
       "services/paymentService.ts": "12d964980f001b050cd607f50c5e3d2ab34ad13d77584c9960eb002a4eed5642",
       "services/seatService.ts": "1600dff504d1b75b6b059b7e956e7e4d961144c4ce63d8aca3cbb5eaf65b47f9",
-      "services/tripService.ts": "d672c3e6878d5bf59db48f51b7caf5d9d1c7bff0ba9279ace0c0903ac33ca6f0",
+      "services/tripService.ts": "c4426c0d3fd763ecdcb401c1a43074f4ae4797cb58b5316ea174c5e603b13d1f",
       "services/userService.ts": "3fb8d1d5acb1ddb1ffbe9dbd72806d54fc4b6faa440481c23d8109661caa6a92"
     }
   }

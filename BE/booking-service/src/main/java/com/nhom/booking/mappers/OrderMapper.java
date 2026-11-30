@@ -25,7 +25,7 @@ public final class OrderMapper {
                 .pnrCode(order.getPnrCode())
                 .customerName(order.getCustomerName())
                 .customerPhone(order.getCustomerPhone())
-                .userId(order.getUser().getId())
+                .userId(order.getUser() == null ? null : order.getUser().getId())
                 .tripId(trip.getId())
                 .tripCode(trip.getTripCode())
                 .departure(trip.getDeparture())

@@ -1,5 +1,6 @@
 package com.nhom.booking.controllers;
 
+import com.nhom.booking.config.SecurityConfig;
 import com.nhom.booking.dtos.common.PageResponse;
 import com.nhom.booking.dtos.order.OrderCreateRequest;
 import com.nhom.booking.dtos.order.OrderDTO;
@@ -8,10 +9,16 @@ import com.nhom.booking.exception.DuplicateResourceException;
 import com.nhom.booking.exception.InvalidStateException;
 import com.nhom.booking.exception.ResourceNotFoundException;
 import com.nhom.booking.interfaces.order.IOrder;
+import com.nhom.booking.services.order.BookingLookupLimit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -19,6 +26,9 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,12 +39,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(OrderController.class)
+@Import({SecurityConfig.class, BookingLookupLimit.class})
 class OrderControllerTest {
 
+    private static final String CLIENT = "Bearer client-token";
+    private static final String STAFF = "Bearer staff-token";
     private static final String VALID_CREATE_BODY = """
             {
               "tripId": 1,
-              "userId": 2,
               "customerName": "Nguyễn Văn A",
               "customerPhone": "0901112223",
               "seats": ["1B1", "1B2"]
@@ -46,6 +58,19 @@ class OrderControllerTest {
 
     @MockitoBean
     private IOrder orderService;
+    @MockitoBean
+    private JwtDecoder decoder;
+
+    @org.junit.jupiter.api.BeforeEach
+    void sessions() {
+        when(decoder.decode("client-token")).thenReturn(jwt("client-token", "CLIENT", "2"));
+        when(decoder.decode("staff-token")).thenReturn(jwt("staff-token", "STAFF", "employee-5"));
+        when(decoder.decode("invalid")).thenThrow(new BadJwtException("Invalid token"));
+    }
+
+    private Jwt jwt(String token, String role, String subject) {
+        return Jwt.withTokenValue(token).header("alg", "RS256").subject(subject).claim("role", role).build();
+    }
 
     // ---------------- ĐỌC ----------------
 
@@ -54,9 +79,9 @@ class OrderControllerTest {
         OrderDTO dto = new OrderDTO();
         dto.setId(1L);
         dto.setPnrCode("NHAXE-1A2B3C");
-        when(orderService.getById(1L)).thenReturn(dto);
+        when(orderService.getById(1L, 2L)).thenReturn(dto);
 
-        mockMvc.perform(get("/api/v1/orders/1"))
+        mockMvc.perform(get("/api/v1/orders/1").header(HttpHeaders.AUTHORIZATION, CLIENT))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.pnrCode").value("NHAXE-1A2B3C"));
@@ -64,9 +89,9 @@ class OrderControllerTest {
 
     @Test
     void shouldReturn404WhenOrderNotFound() throws Exception {
-        when(orderService.getById(99L)).thenThrow(new ResourceNotFoundException("Không tìm thấy đơn hàng"));
+        when(orderService.getById(99L, 2L)).thenThrow(new ResourceNotFoundException("Không tìm thấy đơn hàng"));
 
-        mockMvc.perform(get("/api/v1/orders/99"))
+        mockMvc.perform(get("/api/v1/orders/99").header(HttpHeaders.AUTHORIZATION, CLIENT))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.message").value("Không tìm thấy đơn hàng"));
@@ -74,24 +99,55 @@ class OrderControllerTest {
 
     @Test
     void shouldListOrdersWithPaging() throws Exception {
-        when(orderService.getOrders(any(), any(), anyInt(), anyInt()))
+        when(orderService.getOrders(any(), any(), anyInt(), anyInt(), isNull()))
                 .thenReturn(new PageResponse<>(List.of(new OrderDTO()), 0, 10, 1L, 1));
 
-        mockMvc.perform(get("/api/v1/orders"))
+        mockMvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, STAFF))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test
+    void shouldProtectHistoryAndStaffRoutes() throws Exception {
+        mockMvc.perform(get("/api/v1/orders/1")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/orders/mine")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, CLIENT)).andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/v1/orders/1/pay").header(HttpHeaders.AUTHORIZATION, CLIENT)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, "Bearer invalid")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_CREATE_BODY)).andExpect(status().isUnauthorized());
+
+        when(orderService.getOrders(null, null, 0, 10, 2L))
+                .thenReturn(new PageResponse<>(List.of(), 0, 10, 0L, 0));
+        mockMvc.perform(get("/api/v1/orders/mine").param("userId", "99").header(HttpHeaders.AUTHORIZATION, CLIENT))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(0));
+        verify(orderService).getOrders(null, null, 0, 10, 2L);
+    }
+
+    @Test
     void shouldRejectLookupWithoutPhone() throws Exception {
+        when(orderService.lookup("NHAXE-1A2B3C", null))
+                .thenThrow(new ResourceNotFoundException("Không tìm thấy vé với thông tin đã nhập"));
         mockMvc.perform(get("/api/v1/orders/search").param("pnr", "NHAXE-1A2B3C"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldThrottleBothPhoneFormatsTogether() throws Exception {
+        when(orderService.lookup("NHAXE-TEST", "0991112223")).thenReturn(new OrderDTO());
+        for (int index = 0; index < 20; index++) {
+            String phone = index % 2 == 0 ? "0991112223" : "+84991112223";
+            mockMvc.perform(get("/api/v1/orders/search").param("pnr", "NHAXE-TEST").param("phone", phone))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/v1/orders/search").param("pnr", "NHAXE-TEST").param("phone", "0991112223"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists(HttpHeaders.RETRY_AFTER));
     }
 
     @Test
     void shouldRejectInvalidStatus() throws Exception {
-        mockMvc.perform(get("/api/v1/orders").param("status", "ABC"))
+        mockMvc.perform(get("/api/v1/orders").param("status", "ABC").header(HttpHeaders.AUTHORIZATION, STAFF))
                 .andExpect(status().isBadRequest());
     }
 
@@ -101,13 +157,25 @@ class OrderControllerTest {
     void shouldCreateOrder() throws Exception {
         OrderDTO dto = new OrderDTO();
         dto.setId(4L);
-        when(orderService.create(any(OrderCreateRequest.class))).thenReturn(dto);
+        when(orderService.create(any(OrderCreateRequest.class), any(), any())).thenReturn(dto);
 
         mockMvc.perform(post("/api/v1/orders")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_CREATE_BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(4));
+        verify(orderService).create(any(OrderCreateRequest.class), isNull(), isNull());
+
+        mockMvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, CLIENT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CREATE_BODY.replace("\"tripId\": 1,", "\"tripId\": 1, \"userId\": 99,")))
+                .andExpect(status().isCreated());
+        verify(orderService).create(any(OrderCreateRequest.class), eq(2L), isNull());
+
+        mockMvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, STAFF)
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_CREATE_BODY))
+                .andExpect(status().isCreated());
+        verify(orderService).create(any(OrderCreateRequest.class), isNull(), eq("employee-5"));
     }
 
     @Test
@@ -147,7 +215,7 @@ class OrderControllerTest {
 
     @Test
     void shouldReturn409WhenSeatAlreadyTaken() throws Exception {
-        when(orderService.create(any(OrderCreateRequest.class)))
+        when(orderService.create(any(OrderCreateRequest.class), isNull(), isNull()))
                 .thenThrow(new DuplicateResourceException("Ghế đã có người đặt: 1B1"));
 
         mockMvc.perform(post("/api/v1/orders")
@@ -164,9 +232,10 @@ class OrderControllerTest {
         OrderDTO dto = new OrderDTO();
         dto.setId(1L);
         dto.setCustomerName("Trần Văn B");
-        when(orderService.update(any(Long.class), any(OrderUpdateRequest.class))).thenReturn(dto);
+        when(orderService.update(eq(1L), any(OrderUpdateRequest.class), eq("employee-5"))).thenReturn(dto);
 
         mockMvc.perform(put("/api/v1/orders/1")
+                        .header(HttpHeaders.AUTHORIZATION, STAFF)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"customerName": "Trần Văn B", "customerPhone": "0912223334"}
@@ -179,24 +248,25 @@ class OrderControllerTest {
     void shouldPayOrder() throws Exception {
         OrderDTO dto = new OrderDTO();
         dto.setId(1L);
-        when(orderService.pay(1L)).thenReturn(dto);
+        when(orderService.pay(1L, "employee-5")).thenReturn(dto);
 
-        mockMvc.perform(patch("/api/v1/orders/1/pay"))
+        mockMvc.perform(patch("/api/v1/orders/1/pay").header(HttpHeaders.AUTHORIZATION, STAFF))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1));
     }
 
     @Test
     void shouldReturn409WhenPayingCancelledOrder() throws Exception {
-        when(orderService.pay(2L)).thenThrow(new InvalidStateException("Đơn đã hủy"));
+        when(orderService.pay(2L, "employee-5")).thenThrow(new InvalidStateException("Đơn đã hủy"));
 
-        mockMvc.perform(patch("/api/v1/orders/2/pay"))
+        mockMvc.perform(patch("/api/v1/orders/2/pay").header(HttpHeaders.AUTHORIZATION, STAFF))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void shouldCancelOrder() throws Exception {
-        mockMvc.perform(delete("/api/v1/orders/1"))
+        mockMvc.perform(delete("/api/v1/orders/1").header(HttpHeaders.AUTHORIZATION, CLIENT))
                 .andExpect(status().isNoContent());
+        verify(orderService).cancel(1L, 2L, null);
     }
 }

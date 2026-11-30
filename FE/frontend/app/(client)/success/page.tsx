@@ -6,6 +6,7 @@ import { getPaymentStatus, getVietqrPaymentInfo } from "@/services/paymentServic
 import { isPaymentDemoEnabled } from "@/lib/vietqr";
 import type { VietqrPaymentInfo } from "@/types/payment";
 import PaymentPanel from "@/components/payments/PaymentPanel";
+import { canAccessBooking } from "@/lib/booking-access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Thông tin vé và thanh toán | Nhà xe Sài Gòn", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -15,7 +16,7 @@ export default async function SuccessPage({ searchParams }: {
 }) {
   const params = await searchParams;
   if (typeof params.pnr !== "string" || !params.pnr || params.pnr.length > 191) notFound();
-  // Chỉ đọc mã PNR từ URL. Giá, ghế và hành khách phải lấy từ database.
+  if (!await canAccessBooking(params.pnr)) notFound();
   const bookings = await prisma.booking.findMany({ where: { pnr: params.pnr }, include: { trip: true, user: { select: { fullName: true } } } });
   if (!bookings.length) notFound();
   const first = bookings[0];

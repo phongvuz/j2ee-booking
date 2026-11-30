@@ -36,8 +36,8 @@ op("PATCH", "/api/customer/profile", "Cập nhật hồ sơ hoặc đổi mật 
 });
 op("GET", "/api/bookings", "Tra cứu vé theo PNR và số điện thoại hành khách", {
   queries: [pnr, query("phone", string("Số điện thoại hành khách khớp lượt đặt.", { pattern: "^(?:0|\\+84)[0-9]{9}$" }), true)],
-  response: "LookupResult", errors: [400, 429, 500],
-  description: "Yêu cầu đồng thời PNR và phone. Không có cơ chế liệt kê công khai toàn bộ vé. HTTP 429 có Retry-After khi vượt giới hạn tra cứu.",
+  response: "LookupResult", errors: [400, 404, 429, 500],
+  description: "Yêu cầu đồng thời PNR và phone. Đầu số +84 và 0 được đối chiếu như nhau. Tra cứu đúng cấp cookie mở trang kết quả của PNR. HTTP 429 có Retry-After khi vượt giới hạn.",
 });
 op("POST", "/api/bookings", "Tạo lượt đặt vé online chờ thanh toán", {
   request: "OnlineBookingInput", example: bookingExample, response: "BookingCreated", status: 201, errors: [400, 403, 404, 409, 500],
@@ -45,11 +45,12 @@ op("POST", "/api/bookings", "Tạo lượt đặt vé online chờ thanh toán",
 });
 op("GET", "/api/trips", "Tìm chuyến công khai hoặc liệt kê chuyến quản trị", {
   auth: "optional-admin", response: "TripListResult", errors: [400, 401, 403, 500],
-  queries: [q("admin", "admin=true bắt buộc phiên ADMIN; mặc định tìm chuyến công khai.", { enum: ["true", "false"] }), q("bookable", "Chỉ chế độ admin: lọc chuyến có thể đặt.", { enum: ["true", "false"] }), q("search", "Chỉ chế độ admin: từ khóa."), q("from", "Điểm đi; công khai nhận mã địa điểm hoặc tên."), q("to", "Điểm đến."), q("date", "Ngày đi YYYY-MM-DD theo giờ Việt Nam."), q("times", "Công khai: early,morning,afternoon,night; phân tách bằng dấu phẩy hoặc lặp tham số."), q("vehicles", "Công khai: limousine,sleeper,other; phân tách bằng dấu phẩy hoặc lặp tham số."), page, limit, q("sortBy", "Chỉ chế độ admin.", { enum: ["createdAt", "time", "price", "availableSeats", "id"] }), sortOrder],
+  queries: [q("admin", "admin=true bắt buộc phiên ADMIN; mặc định tìm chuyến công khai." , { enum: ["true", "false"] }), q("bookable", "Chỉ chế độ admin: lọc chuyến có thể đặt.", { enum: ["true", "false"] }), q("search", "Chỉ chế độ admin: từ khóa."), q("from", "Điểm đi; công khai nhận mã địa điểm hoặc tên."), q("to", "Điểm đến."), q("date", "Ngày đi YYYY-MM-DD theo giờ Việt Nam."), q("times", "Công khai: early,morning,afternoon,night; phân tách bằng dấu phẩy hoặc lặp tham số."), q("vehicles", "Công khai: limousine,sleeper,other; phân tách bằng dấu phẩy hoặc lặp tham số."), q("maxPrice", "Công khai: giá vé tối đa."), q("minSeats", "Công khai: số ghế trống tối thiểu."), page, limit, q("sortBy", "Chỉ chế độ admin.", { enum: ["createdAt", "time", "price", "availableSeats", "id"] }), sortOrder],
   description: "Chế độ công khai chuẩn hóa bộ lọc và trả chuyến tương lai. Các tham số bookable, search, sortBy, sortOrder chỉ dùng khi admin=true; chế độ này kiểm tra quyền ADMIN.",
 });
 op("POST", "/api/trips", "Tạo chuyến xe", { auth: "admin", request: "TripInput", response: "DataResult", status: 201, errors: [400, 409, 500] });
 op("GET", "/api/trips/{id}", "Xem chi tiết chuyến xe", { response: "DataResult", errors: [400, 404, 500] });
+op("GET", "/api/trips/{id}/availability", "Xem tình trạng chỗ trống của chuyến", { response: "DataResult", errors: [400, 404, 500] });
 op("PUT", "/api/trips/{id}", "Cập nhật chuyến xe", { auth: "admin", request: "TripInput", response: "DataResult", errors: [400, 404, 409, 500] });
 op("DELETE", "/api/trips/{id}", "Xóa chuyến xe", { auth: "admin", response: "DataResult", errors: [400, 404, 409, 500] });
 op("GET", "/api/trips/locations", "Danh sách địa điểm phục vụ quản trị", { auth: "admin", response: "ArrayDataResult", errors: [500] });
@@ -76,10 +77,10 @@ op("POST", "/api/seats/hold", "Giữ ghế có hạn hoặc giải phóng ghế 
   example: { tripId: 1, clientId: "example-tab", seatNumber: "A01", action: "hold" },
   description: "Cookie seat_session được cấp từ holds/stream; clientId là mã tab. action=hold tạo SeatHold 5 phút trong CSDL; action=release giải phóng ghế thuộc phiên. UI chọn ghế hiện tại không tự gọi API giữ ghế này.",
 });
-op("GET", "/api/payments/status", "Kiểm tra trạng thái thanh toán theo PNR", { queries: [pnr], response: "PaymentResult", errors: [400, 404, 500], description: "Trả trạng thái thanh toán và các khoản received, refunded, refundDue, amountDue từ sổ thu/hoàn. bookingStatus là CONFIRMED, PENDING hoặc UNAVAILABLE. Cần biết mã PNR." });
+op("GET", "/api/payments/status", "Kiểm tra trạng thái thanh toán theo PNR", { auth: "booking", queries: [pnr], response: "PaymentResult", errors: [400, 404, 500], description: "Trả trạng thái thanh toán và các khoản received, refunded, refundDue, amountDue. bookingStatus là CONFIRMED, PENDING hoặc UNAVAILABLE." });
 op("POST", "/api/payments/demo/confirm", "Xác nhận thanh toán giả lập", {
-  request: "DemoPaymentInput", response: "PaymentResult", example: { pnr: "NHAXE-1-EXAMPLE" }, errors: [400, 403, 404, 409, 500, 503],
-  description: "Chỉ hoạt động khi PAYMENT_DEMO_ENABLED=true và cấu hình VietQR hợp lệ. Đây là giả lập, không gọi ngân hàng hoặc xác minh tiền thực nhận. Server tự tính tiền; từ chối vé hết hạn, bị hủy hoặc đã xuất bến. Cần biết PNR; endpoint không yêu cầu tài khoản admin.",
+  auth: "booking", request: "DemoPaymentInput", response: "PaymentResult", example: { pnr: "NHAXE-1-EXAMPLE" }, errors: [400, 403, 404, 409, 500, 503],
+  description: "Demo hoạt động khi PAYMENT_DEMO_ENABLED=true và cấu hình VietQR hợp lệ. Server tự tính tiền và từ chối vé hết hạn, bị hủy hoặc đã xuất bến.",
 });
 op("GET", "/api/admin/stats", "Thống kê dashboard quản trị", { auth: "admin", response: "DataResult", errors: [500], description: "Tiền theo kỳ tính bằng khoản thu trừ khoản hoàn phát sinh trong kỳ, không dựa trên trạng thái vé. Bốn số dư thu/hoàn/chờ hoàn/phải thu tính toàn bộ lịch sử; loại trừ giao dịch DEMO." });
 op("GET", "/api/admin/dispatch", "Danh sách xe và tài xế để phân công chuyến", {

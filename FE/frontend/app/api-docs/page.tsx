@@ -30,6 +30,7 @@ const accessLabels: Record<string, string> = {
   customer: "Phiên CUSTOMER",
   seat: "Cookie seat_session",
   "optional-admin": "admin=true cần ADMIN",
+  booking: "Chủ đơn hoặc cookie lượt đặt",
 };
 
 function schemaFor(schema: Schema): Schema {

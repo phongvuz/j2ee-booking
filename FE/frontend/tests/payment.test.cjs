@@ -95,11 +95,16 @@ test("backend rejects confirmation when demo is off even if frontend button is b
 
 test("API rejects injected amount, cross-site confirmation and malformed JSON", async () => {
   const s = setup();
-  const route = load("app/api/payments/demo/confirm/route.ts", s.mocks);
+  let authorized = false;
+  const route = load("app/api/payments/demo/confirm/route.ts", {
+    ...s.mocks, "@/lib/booking-access": { canAccessBooking: async () => authorized },
+  });
   const post = (body, headers = {}) => route.POST(new Request("http://localhost:3000/api/payments/demo/confirm", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers }));
   assert.equal((await post({ pnr: "TEST-PNR", amount: 1 })).status, 400);
   assert.equal((await post({ pnr: "TEST-PNR" }, { origin: "https://other.example" })).status, 403);
   assert.equal((await post("{")).status, 400);
+  assert.equal((await post({ pnr: "TEST-PNR" })).status, 404);
   assert.equal(s.creates, 0);
+  authorized = true;
   assert.equal((await post({ pnr: "TEST-PNR" })).status, 200);
 });

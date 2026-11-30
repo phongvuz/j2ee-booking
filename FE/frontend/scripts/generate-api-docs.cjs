@@ -238,7 +238,8 @@ function createSpecification(routes, schemas) {
     const authDescription = details.auth === "admin" ? "Yêu cầu đăng nhập bằng tài khoản ADMIN."
       : details.auth === "customer" ? "Yêu cầu phiên tài khoản CUSTOMER đang hoạt động."
         : details.auth === "seat" ? "Yêu cầu cookie seat_session hợp lệ, gắn với clientId."
-          : details.auth === "optional-admin" ? "Công khai khi không bật admin=true; admin=true bắt buộc ADMIN." : "Không yêu cầu phiên tài khoản.";
+          : details.auth === "booking" ? "Yêu cầu phiên của chủ đơn hoặc cookie HttpOnly của đúng lượt đặt."
+            : details.auth === "optional-admin" ? "Công khai khi không bật admin=true; admin=true bắt buộc ADMIN." : "Không yêu cầu phiên tài khoản.";
     const responses = {
       [details.status ?? 200]: {
         description: details.mediaType === "text/event-stream" ? "Luồng SSE liên tục; schema mô tả JSON trong mỗi data: frame, không phải toàn bộ HTTP body." : "Yêu cầu thành công.",
@@ -302,7 +303,7 @@ function markdown(specification) {
     "ID chuyến và ghế trong ví dụ phải thay bằng dữ liệu thực tế. Nếu truyền clientId, trước tiên tải `/api/trips/{id}/holds?clientId=...` để có cookie seat_session tương ứng. Đặt vé thành công trả data.pnr dùng để tra cứu và thanh toán.", "",
     "## Danh sách endpoint", "", "| Method | Path | Quyền | Mô tả |", "| --- | --- | --- | --- |",
   ];
-  const access = { public: "Công khai", admin: "ADMIN", customer: "CUSTOMER", seat: "seat_session", "optional-admin": "Công khai; admin=true cần ADMIN" };
+  const access = { public: "Công khai", admin: "ADMIN", customer: "CUSTOMER", seat: "seat_session", booking: "Chủ đơn hoặc cookie lượt đặt", "optional-admin": "Công khai; admin=true cần ADMIN" };
   for (const [apiPath, operations] of Object.entries(specification.paths)) {
     for (const [method, operation] of Object.entries(operations)) lines.push(`| ${method.toUpperCase()} | \`${apiPath}\` | ${access[operation["x-access"]]} | ${operation.summary} |`);
   }

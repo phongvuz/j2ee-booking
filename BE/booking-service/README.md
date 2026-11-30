@@ -17,6 +17,10 @@ cp .env.example .env
 # 2. bật PostgreSQL
 docker compose up -d
 
+# Cấu hình JWT của dịch vụ xác thực trước khi chạy
+export BOOKING_JWT_ISSUER=https://auth.example.com
+export BOOKING_JWT_JWKS_URI=https://auth.example.com/.well-known/jwks.json
+
 # 3. chạy ứng dụng (Flyway tự tạo bảng và nạp dữ liệu mẫu)
 sh ./mvnw spring-boot:run       # Windows PowerShell: .\mvnw.cmd spring-boot:run
 ```
@@ -49,18 +53,26 @@ src/main/java/com/nhom/booking
   - Khi đã merge vào `develop` và cả nhóm đã chạy, **không sửa V1/V2 nữa**, hãy tạo `V3__...sql` mới.
   - Muốn nạp lại từ đầu trên máy mình: `docker compose down -v` rồi `docker compose up -d`.
 - CORS: mặc định cho phép `http://localhost:3000` (Next.js). Đổi bằng biến `CORS_ALLOWED_ORIGINS`.
-- Chưa có Spring Security/JWT (Người 4 sẽ thêm). Khi thêm, nhớ bật `.cors(...)` trong `SecurityFilterChain`.
+
+## A2 · Quyền đơn và khách vãng lai
+
+Spring Security xác thực `Authorization: Bearer <token>` bằng khóa RS256 từ `BOOKING_JWT_JWKS_URI`. Token cần đúng `BOOKING_JWT_ISSUER`, có hạn và có audience `BOOKING_JWT_AUDIENCE` (mặc định `booking-service`). Với `role=CLIENT`, `sub` là `users.id` của tài khoản trong PostgreSQL. Với `STAFF` hoặc `ADMIN`, `sub` xác định nhân viên xử lý. Trên PowerShell đặt biến theo dạng `$env:BOOKING_JWT_ISSUER = "https://auth.example.com"`.
+
+`OrderController` đọc danh tính từ JWT. `OrderService` lọc lịch sử theo chủ đơn và kiểm tra lại khi xem hoặc hủy. `V3__order_access.sql` cho phép `user_id` rỗng với đơn vãng lai và thêm `processed_by` lưu người xử lý gần nhất. Đơn vãng lai được tra cứu qua PNR và số điện thoại khi khách đăng ký tài khoản sau đó.
+
+Tra cứu nhận số `0` hoặc `+84` và đối chiếu ở cùng dạng. PNR hoặc số điện thoại sai đều trả `404` với cùng thông báo. Mỗi tiến trình giới hạn 20 lượt theo số điện thoại và 60 lượt theo địa chỉ kết nối trong cửa sổ 60 giây. Khi vượt giới hạn, API trả `429` cùng `Retry-After`.
 
 ## API Order & Booking (`/api/v1/orders`)
 | Method | Đường dẫn | Việc | Ghi chú |
 |---|---|---|---|
-| GET | `/` | Danh sách, lọc `keyword`, `status`, phân trang `page`, `size` | TODO: chỉ ADMIN |
-| GET | `/search?pnr=&phone=` | Tra cứu công khai, cần cả PNR và SĐT | public |
-| GET | `/{id}` | Chi tiết đơn | TODO: chủ đơn/ADMIN |
-| POST | `/` | Đặt vé (`tripId`, `userId`, `customerName`, `customerPhone`, `seats`) | 201; 409 nếu ghế trùng. TODO: bỏ `userId`, lấy từ JWT |
-| PUT | `/{id}` | Sửa tên, SĐT khách | không sửa được đơn đã hủy |
-| PATCH | `/{id}/pay` | Xác nhận thanh toán (PENDING -> PAID) | 409 nếu sai trạng thái |
-| DELETE | `/{id}` | Hủy đơn (xóa mềm, trả ghế) | 204 |
+| GET | `/` | Danh sách, lọc `keyword`, `status`, phân trang `page`, `size` | STAFF hoặc ADMIN |
+| GET | `/mine` | Lịch sử của tài khoản đang đăng nhập | CLIENT |
+| GET | `/search?pnr=&phone=` | Tra cứu bằng PNR và số điện thoại | Công khai |
+| GET | `/{id}` | Chi tiết đơn | Chủ đơn, STAFF hoặc ADMIN |
+| POST | `/` | Đặt vé (`tripId`, `customerName`, `customerPhone`, `seats`) | Khách vãng lai hoặc phiên hợp lệ |
+| PUT | `/{id}` | Sửa tên, số điện thoại khách | STAFF hoặc ADMIN |
+| PATCH | `/{id}/pay` | Xác nhận thanh toán (PENDING → PAID) | STAFF hoặc ADMIN |
+| DELETE | `/{id}` | Hủy đơn và trả ghế | Chủ đơn, STAFF hoặc ADMIN |
 
 - Đơn `PENDING` quá `app.order.pending-timeout-minutes` (mặc định 15 phút) sẽ tự hủy, ghế được trả lại.
 - Chống đặt trùng ghế: khóa dòng chuyến + `UNIQUE (trip_id, seat_code)` trong database.

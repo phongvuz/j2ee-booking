@@ -29,6 +29,10 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+        </dependency>
 
         <!-- Spring Data JPA -->
         <dependency>
@@ -78,8 +82,6 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- TODO (Nguoi 4): them spring-boot-starter-security, jjwt-api/impl/jackson
-             khi lam Auth. Xem project mau CNLT-HD-T7 de lay phien ban. -->
     </dependencies>
 
     <build>

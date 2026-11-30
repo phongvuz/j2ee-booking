@@ -14,10 +14,10 @@ public interface IOrder {
     // ---------- Đọc ----------
 
     /** Chi tiết một đơn theo id. */
-    OrderDTO getById(Long id);
+    OrderDTO getById(Long id, Long ownerId);
 
     /** Danh sách đơn cho admin: lọc theo từ khóa (PNR, tên, SĐT) và trạng thái, có phân trang. */
-    PageResponse<OrderDTO> getOrders(String keyword, OrderStatus status, int page, int size);
+    PageResponse<OrderDTO> getOrders(String keyword, OrderStatus status, int page, int size, Long ownerId);
 
     /** Tra cứu vé công khai: cần cả mã PNR và số điện thoại. */
     OrderDTO lookup(String pnr, String phone);
@@ -28,16 +28,16 @@ public interface IOrder {
     // ---------- Ghi ----------
 
     /** Đặt vé: kiểm tra chuyến và ghế, sinh PNR, tính tiền, trừ số ghế trống. Đơn mới ở trạng thái PENDING. */
-    OrderDTO create(OrderCreateRequest request);
+    OrderDTO create(OrderCreateRequest request, Long ownerId, String staffSubject);
 
     /** Sửa tên và số điện thoại khách (không sửa được đơn đã hủy). */
-    OrderDTO update(Long id, OrderUpdateRequest request);
+    OrderDTO update(Long id, OrderUpdateRequest request, String staffSubject);
 
     /** Xác nhận thanh toán: PENDING -> PAID. */
-    OrderDTO pay(Long id);
+    OrderDTO pay(Long id, String staffSubject);
 
     /** Hủy đơn (xóa mềm): đổi sang CANCELLED, trả ghế và cộng lại số ghế trống. */
-    void cancel(Long id);
+    void cancel(Long id, Long ownerId, String staffSubject);
 
     // ---------- Tự hủy đơn quá hạn ----------
 

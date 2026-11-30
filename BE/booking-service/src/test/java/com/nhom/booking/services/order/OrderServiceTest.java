@@ -22,8 +22,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.nhom.booking.entities.Trip;
-import java.util.Optional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -82,7 +80,6 @@ class OrderServiceTest {
     private OrderCreateRequest createRequest(String... seats) {
         OrderCreateRequest request = new OrderCreateRequest();
         request.setTripId(1L);
-        request.setUserId(2L);
         request.setCustomerName("Nguyễn Văn A");
         request.setCustomerPhone("0901112223");
         request.setSeats(List.of(seats));
@@ -123,14 +120,57 @@ class OrderServiceTest {
             return saved;
         });
 
-        OrderDTO dto = orderService.create(createRequest("1B1", "1B2"));
+        OrderDTO dto = orderService.create(createRequest("1B1", "1B2"), 2L, null);
 
         assertEquals(10L, dto.getId());
         assertEquals("NHAXE-ABC123", dto.getPnrCode());
         assertEquals(OrderStatus.PENDING, dto.getStatus());
+        assertEquals(2L, dto.getUserId());
         assertEquals(0, new BigDecimal("600000.00").compareTo(dto.getTotalPrice()));
         assertEquals(List.of("1B1", "1B2"), dto.getSeats());
         assertEquals(18, trip.getEmptySeats());
+    }
+
+    @Test
+    void guestOrderShouldKeepPhoneWithoutLinkingAnAccount() {
+        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        when(pnrGenerator.generate()).thenReturn("NHAXE-GUEST");
+        OrderCreateRequest request = createRequest("1B1");
+        request.setCustomerPhone("+84901112223");
+
+        OrderDTO dto = orderService.create(request, null, null);
+
+        assertEquals("0901112223", dto.getCustomerPhone());
+        assertEquals(null, dto.getUserId());
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void customerCannotReadOrCancelAnotherOrderOrGuestOrder() {
+        Order order = existingOrder(5L, OrderStatus.PENDING, "1A1");
+        when(orderRepository.findById(5L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
+
+        assertThrows(ResourceNotFoundException.class, () -> orderService.getById(5L, 3L));
+        assertThrows(ResourceNotFoundException.class, () -> orderService.cancel(5L, 3L, null));
+        order.setUser(null);
+        assertThrows(ResourceNotFoundException.class, () -> orderService.getById(5L, 2L));
+        assertEquals(OrderStatus.PENDING, order.getStatus());
+        verifyNoInteractions(tripRepository);
+    }
+
+    @Test
+    void lookupRequiresBothValuesAndReturnsSameErrorForBothMismatches() {
+        when(orderRepository.findByPnrCodeIgnoreCaseAndCustomerPhone("NHAXE-TEST01", "0901112223"))
+                .thenReturn(Optional.of(existingOrder(5L, OrderStatus.PENDING, "1A1")));
+        OrderDTO result = orderService.lookup("NHAXE-TEST01", "+84901112223");
+        assertEquals(5L, result.getId());
+        assertEquals(null, result.getUserId());
+        var wrongPhone = assertThrows(ResourceNotFoundException.class,
+                () -> orderService.lookup("NHAXE-TEST01", "0901112224"));
+        var wrongPnr = assertThrows(ResourceNotFoundException.class,
+                () -> orderService.lookup("NHAXE-WRONG", "0901112223"));
+        assertEquals(wrongPnr.getMessage(), wrongPhone.getMessage());
     }
 
     @Test
@@ -140,7 +180,7 @@ class OrderServiceTest {
         when(orderSeatRepository.findTakenSeatCodes(eq(1L), anyCollection())).thenReturn(List.of("1B1"));
 
         assertThrows(DuplicateResourceException.class,
-                () -> orderService.create(createRequest("1B1", "1B2")));
+                () -> orderService.create(createRequest("1B1", "1B2"), 2L, null));
 
         verify(orderRepository, never()).saveAndFlush(any());
         assertEquals(20, trip.getEmptySeats());
@@ -149,7 +189,7 @@ class OrderServiceTest {
     @Test
     void createShouldFailWhenRequestHasDuplicateSeats() {
         assertThrows(IllegalArgumentException.class,
-                () -> orderService.create(createRequest("1B1", "1B1")));
+                () -> orderService.create(createRequest("1B1", "1B1"), 2L, null));
 
         verifyNoInteractions(orderRepository, tripRepository, userRepository);
     }
@@ -161,7 +201,7 @@ class OrderServiceTest {
         when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
 
         assertThrows(IllegalArgumentException.class,
-                () -> orderService.create(createRequest("1B1", "1B2")));
+                () -> orderService.create(createRequest("1B1", "1B2"), 2L, null));
 
         verify(orderRepository, never()).saveAndFlush(any());
     }
@@ -173,7 +213,7 @@ class OrderServiceTest {
         when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
 
         assertThrows(IllegalArgumentException.class,
-                () -> orderService.create(createRequest("1B1")));
+                () -> orderService.create(createRequest("1B1"), 2L, null));
 
         verify(orderRepository, never()).saveAndFlush(any());
     }
@@ -185,10 +225,11 @@ class OrderServiceTest {
         Order order = existingOrder(5L, OrderStatus.PENDING, "1A1", "1A2");
         when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
 
-        OrderDTO dto = orderService.pay(5L);
+        OrderDTO dto = orderService.pay(5L, "staff-1");
 
         assertEquals(OrderStatus.PAID, dto.getStatus());
         assertEquals(OrderStatus.PAID, order.getStatus());
+        assertEquals("staff-1", order.getProcessedBy());
     }
 
     @Test
@@ -196,7 +237,7 @@ class OrderServiceTest {
         Order order = existingOrder(5L, OrderStatus.CANCELLED);
         when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
 
-        assertThrows(InvalidStateException.class, () -> orderService.pay(5L));
+        assertThrows(InvalidStateException.class, () -> orderService.pay(5L, "staff-1"));
     }
 
     // ---------------- HỦY ----------------
@@ -208,7 +249,7 @@ class OrderServiceTest {
         when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
         when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
 
-        orderService.cancel(5L);
+        orderService.cancel(5L, 2L, null);
 
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
         assertTrue(order.getSeats().isEmpty());
@@ -220,7 +261,7 @@ class OrderServiceTest {
         Order order = existingOrder(5L, OrderStatus.CANCELLED);
         when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
 
-        assertThrows(InvalidStateException.class, () -> orderService.cancel(5L));
+        assertThrows(InvalidStateException.class, () -> orderService.cancel(5L, 2L, null));
         verifyNoInteractions(tripRepository);
     }
 
