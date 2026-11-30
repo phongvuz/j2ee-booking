@@ -1,4 +1,6 @@
-# Backend - Hệ thống đặt vé xe khách (Spring Boot)
+# Booking Service
+
+Service Spring Boot quản lý đơn vé, đặt chỗ và tra cứu ghế đã đặt.
 
 ## Yêu cầu
 - JDK 17
@@ -6,6 +8,8 @@
 - IntelliJ IDEA (hoặc dùng `./mvnw` / `mvnw.cmd` có sẵn)
 
 ## Chạy lần đầu
+Chạy các lệnh từ thư mục `BE/booking-service`.
+
 ```sh
 # 1. (tuỳ chọn) tạo file cấu hình riêng
 cp .env.example .env
@@ -14,9 +18,13 @@ cp .env.example .env
 docker compose up -d
 
 # 3. chạy ứng dụng (Flyway tự tạo bảng và nạp dữ liệu mẫu)
-./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
+sh ./mvnw spring-boot:run       # Windows PowerShell: .\mvnw.cmd spring-boot:run
 ```
 Kiểm tra: mở http://localhost:8080/api/v1/health -> `{"status":"UP","service":"booking"}`
+
+Khi chạy cùng service khác đang dùng cổng 8080, đặt biến môi trường `SERVER_PORT` thành cổng trống.
+
+Chạy kiểm thử bằng `sh ./mvnw test` hoặc `.\mvnw.cmd test` trên Windows PowerShell.
 
 ## Cấu trúc (chia theo tầng, giống project mẫu CNLT-HD-T7)
 ```text
