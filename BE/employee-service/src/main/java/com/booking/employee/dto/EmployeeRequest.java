@@ -1,23 +1,15 @@
 package com.booking.employee.dto;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.util.StringUtils;
-import org.springframework.web.server.ResponseStatusException;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
-public record EmployeeRequest(String msnv, String name, String role, String phone) {
-
-    public void validate() {
-        requireText("msnv", msnv, 20);
-        requireText("name", name, 150);
-        requireText("role", role, 50);
-        requireText("phone", phone, 20);
-    }
-
-    private static void requireText(String field, String value, int maxLength) {
-        if (!StringUtils.hasText(value) || value.indexOf('\0') >= 0
-                || value.codePointCount(0, value.length()) > maxLength) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    field + " phải có nội dung hợp lệ và dài tối đa " + maxLength + " ký tự.");
-        }
-    }
+public record EmployeeRequest(
+        @NotBlank(message = "phải có nội dung.")
+        @Pattern(regexp = "[^\\x00]{0,20}", message = "tối đa 20 ký tự và không được chứa ký tự NUL.") String msnv,
+        @NotBlank(message = "phải có nội dung.")
+        @Pattern(regexp = "[^\\x00]{0,150}", message = "tối đa 150 ký tự và không được chứa ký tự NUL.") String name,
+        @NotBlank(message = "phải có nội dung.")
+        @Pattern(regexp = "[^\\x00]{0,50}", message = "tối đa 50 ký tự và không được chứa ký tự NUL.") String role,
+        @NotBlank(message = "phải có nội dung.")
+        @Pattern(regexp = "[^\\x00]{0,20}", message = "tối đa 20 ký tự và không được chứa ký tự NUL.") String phone) {
 }

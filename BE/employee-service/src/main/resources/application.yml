@@ -12,9 +12,6 @@ dashboard:
   buses-stats-url: ${DASHBOARD_BUSES_STATS_URL:}
 
 spring:
-  mvc:
-    problemdetails:
-      enabled: true
   jpa:
     hibernate:
       ddl-auto: validate

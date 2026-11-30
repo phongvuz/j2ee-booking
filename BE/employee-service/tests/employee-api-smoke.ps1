@@ -26,11 +26,31 @@ function Invoke-EmployeeApi {
     if ($response.StatusCode -ne $ExpectedStatus) {
         throw "$Method $Url returned $($response.StatusCode), expected $ExpectedStatus. $content"
     }
-    if ($content.Length -gt 0) { ConvertFrom-Json -InputObject $content -NoEnumerate }
+    if ($ExpectedStatus -eq 204) {
+        if ($content.Length -gt 0) { throw '204 must have an empty body.' }
+        return
+    }
+    $body = ConvertFrom-Json -InputObject $content -AsHashtable
+    if ($ExpectedStatus -ge 400) {
+        if ([string]$response.Headers.'Content-Type' -notlike 'application/problem+json*' -or
+            $body.status -ne $ExpectedStatus -or !$body.detail) {
+            throw "$Method $Url did not return a valid Problem Detail."
+        }
+        if ($ExpectedStatus -eq 401 -and [string]$response.Headers.'WWW-Authenticate' -notmatch '^Bearer(?: |$)') {
+            throw '401 must include a Bearer challenge.'
+        }
+        return $body
+    }
+    if (!$body.Contains('data')) { throw "$Method $Url did not return a data envelope." }
+    if ($ExpectedStatus -eq 201 -and [string]$response.Headers.Location -ne "$Url/$($body.data.id)") {
+        throw '201 must include the employee detail URL in Location.'
+    }
+    return ,$body.data
 }
 
 $protectedEndpoints = @(
     @{ Method = 'GET'; Url = $employeesUrl }
+    @{ Method = 'GET'; Url = [uri]::new($BaseUrl, '/employees/1') }
     @{ Method = 'POST'; Url = $employeesUrl }
     @{ Method = 'PUT'; Url = [uri]::new($BaseUrl, '/employees/1') }
     @{ Method = 'DELETE'; Url = [uri]::new($BaseUrl, '/employees/1') }
@@ -60,7 +80,9 @@ $employee = @{
 $invalid = $employee.Clone()
 $invalid.name = '   '
 $problem = Invoke-EmployeeApi POST $employeesUrl 400 $invalid
-if ($problem.detail -notlike 'name *') { throw 'Validation error did not identify name.' }
+if ($problem.detail -notlike 'name *' -or $problem.errors[0].field -ne 'name') {
+    throw 'Validation error did not identify name.'
+}
 $invalid = $employee.Clone()
 $invalid.phone = '9' * 21
 Invoke-EmployeeApi POST $employeesUrl 400 $invalid | Out-Null
@@ -68,6 +90,10 @@ $invalid = $employee.Clone()
 $invalid.Remove('msnv')
 $problem = Invoke-EmployeeApi POST $employeesUrl 400 $invalid
 if ($problem.detail -notlike 'msnv *') { throw 'Validation error did not identify missing msnv.' }
+$invalid = $employee.Clone()
+$invalid.name = "Invalid$([char]0)name"
+Invoke-EmployeeApi POST $employeesUrl 400 $invalid | Out-Null
+Invoke-EmployeeApi POST $employeesUrl 415 | Out-Null
 
 $created = Invoke-EmployeeApi POST $employeesUrl 201 $employee
 if (!$created.id -or $created.status -ne 'WORKING') { throw 'New employee must have an ID and WORKING status.' }
@@ -83,9 +109,12 @@ Invoke-EmployeeApi POST $employeesUrl 409 $duplicate | Out-Null
 $employeeUrl = [uri]::new($BaseUrl, "/employees/$($created.id)")
 $statusUrl = [uri]::new($BaseUrl, "/employees/$($created.id)/status")
 $eligibilityUrl = [uri]::new($BaseUrl, "/employees/$($created.id)/driver-eligibility")
+if ((Invoke-EmployeeApi GET $employeeUrl 200).msnv -ne $employee.msnv) { throw 'Employee detail is incorrect.' }
 if (!(Invoke-EmployeeApi GET $eligibilityUrl 200).eligible) { throw 'Working driver must be eligible.' }
 Invoke-EmployeeApi PATCH $statusUrl 400 @{ status = 'RESIGNED' } | Out-Null
 Invoke-EmployeeApi PATCH $statusUrl 400 @{ status = 0 } | Out-Null
+Invoke-EmployeeApi PATCH $statusUrl 400 @{ status = ' WORKING ' } | Out-Null
+Invoke-EmployeeApi PATCH $statusUrl 400 @{} | Out-Null
 $onLeave = Invoke-EmployeeApi PATCH $statusUrl 200 @{ status = 'ON_LEAVE' }
 if ($onLeave.status -ne 'ON_LEAVE' -or (Invoke-EmployeeApi GET $eligibilityUrl 200).eligible) {
     throw 'Driver on leave must be ineligible.'
@@ -94,7 +123,7 @@ Invoke-EmployeeApi PATCH $statusUrl 200 @{ status = 'WORKING' } | Out-Null
 if (!(Invoke-EmployeeApi GET $eligibilityUrl 200).eligible) { throw 'Returning driver must be eligible.' }
 
 $employee.msnv = "NVU$suffix"
-$employee.name = 'Updated Smoke Test'
+$employee.name = [char]::ConvertFromUtf32(0x1F600) * 150
 $employee.role = 'Office'
 $updated = Invoke-EmployeeApi PUT $employeeUrl 200 $employee
 if ($updated.name -ne $employee.name -or $updated.status -ne 'WORKING') { throw 'Profile update failed.' }
@@ -102,6 +131,7 @@ if ($updated.msnv -ne $employee.msnv) { throw 'Update response must return the n
 if ((Invoke-EmployeeApi GET $eligibilityUrl 200).eligible) { throw 'Non-driver must be ineligible.' }
 
 $missingUrl = [uri]::new($BaseUrl, "/employees/$([long]::MaxValue)")
+Invoke-EmployeeApi GET $missingUrl 404 | Out-Null
 Invoke-EmployeeApi PUT $missingUrl 404 $employee | Out-Null
 Invoke-EmployeeApi DELETE $missingUrl 404 | Out-Null
 Invoke-EmployeeApi GET ([uri]::new($BaseUrl, "$missingUrl/driver-eligibility")) 404 | Out-Null

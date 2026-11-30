@@ -1,10 +1,15 @@
 package com.booking.employee.controller;
 
+import com.booking.employee.dto.ApiResponse;
 import com.booking.employee.dto.EmployeeRequest;
-import com.booking.employee.model.Employee;
+import com.booking.employee.dto.EmployeeResponse;
+import com.booking.employee.model.EmployeeStatus;
 import com.booking.employee.service.EmployeeService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -15,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping("/employees")
@@ -27,29 +33,35 @@ public class EmployeeController {
     }
 
     @GetMapping
-    public List<Employee> list() {
-        return employees.list();
+    public ApiResponse<List<EmployeeResponse>> list() {
+        return new ApiResponse<>(employees.list());
+    }
+
+    @GetMapping("/{id}")
+    public ApiResponse<EmployeeResponse> get(@PathVariable Long id) {
+        return new ApiResponse<>(employees.get(id));
     }
 
     @GetMapping("/{id}/driver-eligibility")
-    public DriverEligibility driverEligibility(@PathVariable Long id) {
-        return new DriverEligibility(employees.isDriverEligible(id));
+    public ApiResponse<DriverEligibility> driverEligibility(@PathVariable Long id) {
+        return new ApiResponse<>(new DriverEligibility(employees.isDriverEligible(id)));
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public Employee create(@RequestBody EmployeeRequest request) {
-        return employees.create(request);
+    public ResponseEntity<ApiResponse<EmployeeResponse>> create(@Valid @RequestBody EmployeeRequest request) {
+        var employee = employees.create(request);
+        var location = ServletUriComponentsBuilder.fromCurrentRequestUri().path("/{id}").build(employee.id());
+        return ResponseEntity.created(location).body(new ApiResponse<>(employee));
     }
 
     @PutMapping("/{id}")
-    public Employee update(@PathVariable Long id, @RequestBody EmployeeRequest request) {
-        return employees.update(id, request);
+    public ApiResponse<EmployeeResponse> update(@PathVariable Long id, @Valid @RequestBody EmployeeRequest request) {
+        return new ApiResponse<>(employees.update(id, request));
     }
 
     @PatchMapping("/{id}/status")
-    public Employee updateWorkStatus(@PathVariable Long id, @RequestBody WorkStatusRequest request) {
-        return employees.updateWorkStatus(id, request.status());
+    public ApiResponse<EmployeeResponse> updateWorkStatus(@PathVariable Long id, @Valid @RequestBody WorkStatusRequest request) {
+        return new ApiResponse<>(employees.updateWorkStatus(id, request.status()));
     }
 
     @DeleteMapping("/{id}")
@@ -61,6 +73,6 @@ public class EmployeeController {
     public record DriverEligibility(boolean eligible) {
     }
 
-    public record WorkStatusRequest(String status) {
+    public record WorkStatusRequest(@NotNull(message = "phải là WORKING hoặc ON_LEAVE.") EmployeeStatus status) {
     }
 }
