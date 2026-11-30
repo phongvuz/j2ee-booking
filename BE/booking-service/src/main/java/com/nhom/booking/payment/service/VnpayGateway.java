@@ -9,6 +9,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -75,11 +76,17 @@ public class VnpayGateway {
     private void requireConfiguration() {
         if (config.tmnCode() == null || config.tmnCode().isBlank()
                 || config.hashSecret() == null || config.hashSecret().isBlank()
-                || config.returnUrl() == null || !"https".equalsIgnoreCase(config.returnUrl().getScheme())
-                || config.returnUrl().getHost() == null || config.returnUrl().getUserInfo() != null
-                || config.returnUrl().getFragment() != null) {
+                || !validReturnUrl(config.returnUrl())) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình VNPay Sandbox.");
         }
+    }
+
+    private boolean validReturnUrl(URI url) {
+        if (url == null || url.getHost() == null || url.getUserInfo() != null || url.getFragment() != null) return false;
+        if ("https".equalsIgnoreCase(url.getScheme())) return true;
+        // Return URL do trình duyệt mở. Chỉ cho phép HTTP loopback khi chạy Sandbox cục bộ.
+        return "http".equalsIgnoreCase(url.getScheme())
+                && ("localhost".equalsIgnoreCase(url.getHost()) || "127.0.0.1".equals(url.getHost()));
     }
 
     private String encodeFields(Map<String, String> fields) {

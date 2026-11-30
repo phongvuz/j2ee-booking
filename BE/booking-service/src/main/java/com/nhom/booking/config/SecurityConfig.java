@@ -60,7 +60,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/trips/*/booked-seats", ORDERS + "/search").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn", "/api/v1/payments/vnpay/return").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn",
+                                "/api/v1/payments/vnpay/return", "/api/v1/payments/vnpay/status").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay").permitAll()
                         .requestMatchers(HttpMethod.POST, ORDERS).permitAll()
                         .requestMatchers(HttpMethod.GET, ORDERS + "/mine").hasRole("CLIENT")

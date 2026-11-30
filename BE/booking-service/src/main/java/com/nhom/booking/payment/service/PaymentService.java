@@ -7,6 +7,7 @@ import com.nhom.booking.payment.dto.CheckoutResponse;
 import com.nhom.booking.payment.dto.CounterOrderRequest;
 import com.nhom.booking.payment.dto.PaymentReviewResponse;
 import com.nhom.booking.payment.dto.VnpayIpnResponse;
+import com.nhom.booking.payment.dto.VnpayPaymentStatus;
 import com.nhom.booking.order.entity.Order;
 import com.nhom.booking.order.entity.OrderSeat;
 import com.nhom.booking.order.entity.OrderStatus;
@@ -33,6 +34,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -82,18 +84,15 @@ public class PaymentService {
         Order order = orders.findByIdForUpdate(attempt.getOrderId()).orElse(null);
         if (order == null) return VnpayIpnResponse.NOT_FOUND;
 
-        String amount = fields.getOrDefault("vnp_Amount", "");
-        if (!amount.matches("[0-9]{1,12}") || Long.parseLong(amount) != attempt.getAmount()) {
+        if (!amountMatches(fields, attempt)) {
             return VnpayIpnResponse.AMOUNT_MISMATCH;
         }
 
-        String responseCode = fields.getOrDefault("vnp_ResponseCode", "");
-        String transactionStatus = fields.getOrDefault("vnp_TransactionStatus", "");
-        if (!responseCode.matches("[0-9]{2}") || !transactionStatus.matches("[0-9]{2}")) return VnpayIpnResponse.ERROR;
-        if (!"00".equals(responseCode) || !"00".equals(transactionStatus)) return VnpayIpnResponse.ACCEPTED;
+        if (!hasResultCodes(fields)) return VnpayIpnResponse.ERROR;
+        if (!reportsSuccess(fields)) return VnpayIpnResponse.ACCEPTED;
 
-        String transactionNo = fields.getOrDefault("vnp_TransactionNo", "");
-        if (!transactionNo.matches("[0-9]{1,15}") || Long.parseLong(transactionNo) == 0) return VnpayIpnResponse.ERROR;
+        String receiptId = receiptId(fields);
+        if (receiptId == null) return VnpayIpnResponse.ERROR;
         Instant now = clock.instant();
         Instant paidAt = now;
         String payDate = fields.getOrDefault("vnp_PayDate", "");
@@ -108,7 +107,6 @@ public class PaymentService {
                 && now.isBefore(attempt.getExpiresAt()) && order.getPaymentRevision() == attempt.getOrderRevision()
                 && pendingAmount(order) == attempt.getAmount();
         var status = seatCanBeSold ? PaymentReceipt.Status.PAID : PaymentReceipt.Status.REVIEW;
-        String receiptId = "VNP-" + Long.parseLong(transactionNo);
         if (receipts.insertVnpay(receiptId, order.getId(), reference, attempt.getAmount(),
                 status.name(), paidAt, now) == 0) return VnpayIpnResponse.DUPLICATE;
 
@@ -118,6 +116,50 @@ public class PaymentService {
             orderService.expireOrder(order.getId());
         }
         return VnpayIpnResponse.ACCEPTED;
+    }
+
+    @Transactional(readOnly = true)
+    public VnpayPaymentStatus readVnpayStatus(MultiValueMap<String, String> parameters) {
+        var fields = gateway.verify(parameters);
+        String reference = fields.getOrDefault("vnp_TxnRef", "");
+        if (!reference.matches("[a-f0-9]{32}") || !hasResultCodes(fields)) return VnpayPaymentStatus.INVALID;
+
+        VnpayAttempt attempt = attempts.findById(reference).orElse(null);
+        if (attempt == null || !amountMatches(fields, attempt)) return VnpayPaymentStatus.INVALID;
+        if (!reportsSuccess(fields)) return VnpayPaymentStatus.FAILED;
+
+        String receiptId = receiptId(fields);
+        if (receiptId == null) return VnpayPaymentStatus.INVALID;
+
+        // Return URL chỉ đọc biên nhận. IPN là nơi duy nhất chốt thanh toán VNPay.
+        PaymentReceipt receipt = receipts.findById(receiptId).orElse(null);
+        if (receipt == null) return VnpayPaymentStatus.PENDING;
+        if (!reference.equals(receipt.getReference()) || !attempt.getOrderId().equals(receipt.getOrderId())
+                || receipt.getMethod() != PaymentMethod.VNPAY || receipt.getAmount() != attempt.getAmount()) {
+            return VnpayPaymentStatus.INVALID;
+        }
+        return receipt.getStatus() == PaymentReceipt.Status.PAID ? VnpayPaymentStatus.PAID : VnpayPaymentStatus.REVIEW;
+    }
+
+    private static boolean amountMatches(Map<String, String> fields, VnpayAttempt attempt) {
+        String amount = fields.getOrDefault("vnp_Amount", "");
+        return amount.matches("[0-9]{1,12}") && Long.parseLong(amount) == attempt.getAmount();
+    }
+
+    private static boolean hasResultCodes(Map<String, String> fields) {
+        return fields.getOrDefault("vnp_ResponseCode", "").matches("[0-9]{2}")
+                && fields.getOrDefault("vnp_TransactionStatus", "").matches("[0-9]{2}");
+    }
+
+    private static boolean reportsSuccess(Map<String, String> fields) {
+        return "00".equals(fields.get("vnp_ResponseCode")) && "00".equals(fields.get("vnp_TransactionStatus"));
+    }
+
+    private static String receiptId(Map<String, String> fields) {
+        String transactionNo = fields.getOrDefault("vnp_TransactionNo", "");
+        if (!transactionNo.matches("[0-9]{1,15}")) return null;
+        long number = Long.parseLong(transactionNo);
+        return number > 0 ? "VNP-" + number : null;
     }
 
     @Transactional

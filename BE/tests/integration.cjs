@@ -5,7 +5,7 @@
  */
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
-const { generateKeyPairSync, randomUUID, createPublicKey } = require('node:crypto');
+const { createHmac, generateKeyPairSync, randomUUID, createPublicKey } = require('node:crypto');
 const { createServer } = require('node:http');
 const { createServer: createTcpServer } = require('node:net');
 const { mkdirSync, openSync } = require('node:fs');
@@ -122,7 +122,13 @@ async function main() {
     const data = JSON.parse(text);
     return service === 'employees' && Object.hasOwn(data, 'data') ? data.data : data;
   }
-  await start('booking-service', 'booking'); // Flyway sở hữu schema, phải hoàn tất trước hai service còn lại.
+  const vnpaySecret = 'test-only-vnpay-secret';
+  await start('booking-service', 'booking', {
+    VNPAY_TMN_CODE: 'TESTSHOP',
+    VNPAY_HASH_SECRET: vnpaySecret,
+    VNPAY_RETURN_URL: 'http://localhost:3000/success',
+    BOOKING_MAIL_ENABLED: 'false',
+  });
   await start('TripService', 'trips');
   await start('employee-service', 'employees', { DASHBOARD_ORDERS_STATS_URL: `${base('booking')}/api/v1/orders/stats`, DASHBOARD_BUSES_STATS_URL: `${base('trips')}/api/buses/stats` });
   await sql('TRUNCATE order_seats, orders, trip_seat_holds, bus_employees, trips, buses, employees, users RESTART IDENTITY CASCADE');
@@ -284,6 +290,54 @@ async function main() {
   const alerts = await request('employees', 'GET', `/dashboard/stats?from=${paidDay}&to=${paidDay}`);
   assert.ok(alerts.systemAlerts.some(alert => alert.id === 'alert-maintenance'));
   assert.ok(alerts.systemAlerts.some(alert => alert.id === 'alert-leave'));
+
+  console.log('VNPay: checkout, return chỉ đọc, IPN đúng/sai và gửi lại');
+  const paymentTrip = await create(form('VNPAY-TEST', b2, d2, '14:00', '16:00', 'OPEN'));
+  const pending = await request('booking', 'POST', '/api/v1/orders', {
+    ...orderBody, tripId: paymentTrip.id, holdOwnerToken: undefined, customerEmail: 'sandbox@example.test',
+  }, 201, '');
+  const checkout = await request('booking', 'POST', '/api/v1/payments/vnpay', {
+    pnr: pending.pnrCode, phone: orderBody.customerPhone,
+  }, 201, '');
+  const paymentUrl = new URL(checkout.data.paymentUrl);
+  assert.equal(paymentUrl.origin, 'https://sandbox.vnpayment.vn');
+  assert.equal(paymentUrl.searchParams.get('vnp_Amount'), '30000000');
+  assert.equal(paymentUrl.searchParams.get('vnp_ReturnUrl'), 'http://localhost:3000/success');
+  assert.equal(paymentUrl.searchParams.get('vnp_TxnRef'), checkout.data.reference);
+  const checkoutHash = paymentUrl.searchParams.get('vnp_SecureHash');
+  paymentUrl.searchParams.delete('vnp_SecureHash');
+  assert.equal(checkoutHash, createHmac('sha512', vnpaySecret).update(paymentUrl.searchParams.toString()).digest('hex'));
+
+  function signedCallback(overrides) {
+    const fields = new URLSearchParams({
+      vnp_TmnCode: 'TESTSHOP', vnp_TxnRef: checkout.data.reference, vnp_Amount: '30000000',
+      vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: '987654321',
+      ...overrides,
+    });
+    fields.sort();
+    fields.set('vnp_SecureHash', createHmac('sha512', vnpaySecret).update(fields.toString()).digest('hex'));
+    return fields;
+  }
+  const signed = signedCallback();
+  const tampered = new URLSearchParams(signed);
+  tampered.set('vnp_Amount', '50000');
+  const readStatus = async query => (await request('booking', 'GET', `/api/v1/payments/vnpay/status?${query}`, undefined, 200, '')).data;
+  const sendIpn = async query => (await request('booking', 'GET', `/api/v1/payments/vnpay/ipn?${query}`, undefined, 200, '')).RspCode;
+  assert.equal(await readStatus(tampered), 'INVALID');
+  assert.equal(await sendIpn(tampered), '97');
+  assert.equal(await sendIpn(signedCallback({ vnp_Amount: '50000' })), '04');
+  assert.equal(await readStatus(signedCallback({ vnp_ResponseCode: '24', vnp_TransactionStatus: '02' })), 'FAILED');
+  assert.equal(await readStatus(signed), 'PENDING');
+  assert.equal((await request('booking', 'GET', `/api/v1/orders/${pending.id}`)).status, 'PENDING');
+  assert.equal(await sendIpn(signed), '00');
+  assert.equal(await sendIpn(signed), '02');
+  assert.equal(await readStatus(signed), 'PAID');
+  assert.equal((await request('booking', 'GET', `/api/v1/orders/${pending.id}`)).status, 'PAID');
+  const extraPayment = signedCallback({ vnp_TransactionNo: '987654322' });
+  assert.equal(await sendIpn(extraPayment), '00');
+  assert.equal(await readStatus(extraPayment), 'REVIEW');
+  assert.equal(await sql(`SELECT count(*) FROM ticket_emails WHERE order_id = ${pending.id}`), '1');
+
   await run('node', [join(__dirname, '../employee-service/tests/dashboard-api-smoke.cjs')], {
     env: { ...env, EMPLOYEE_TEST_ADMIN_TOKEN: admin, EMPLOYEE_TEST_STAFF_TOKEN: jwt('STAFF'), EMPLOYEE_TEST_CLIENT_TOKEN: jwt('CLIENT') },
     stdio: 'inherit',

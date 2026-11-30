@@ -59,6 +59,9 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
               <Link href="/lookup" className="hover:text-brand-primary transition-colors">
                 Tra cứu vé
               </Link>
+              <Link href="/payment" className="hover:text-brand-primary transition-colors">
+                Thanh toán
+              </Link>
             </nav>
 
             {/* Auth / Profile Area */}
@@ -176,6 +179,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
               <h4 className="text-white font-semibold text-sm tracking-wide">Hỗ trợ</h4>
               <ul className="space-y-2 text-xs text-slate-300">
                 <li><Link href="/lookup" className="hover:text-white transition-colors">Tra cứu đơn vé</Link></li>
+                <li><Link href="/payment" className="hover:text-white transition-colors">Thanh toán vé</Link></li>
                 <li><Link href="#" className="hover:text-white transition-colors">Liên hệ 24/7</Link></li>
                 <li><Link href="#" className="hover:text-white transition-colors">Câu hỏi thường gặp</Link></li>
                 <li><Link href="#" className="hover:text-white transition-colors">Chính sách bảo mật</Link></li>

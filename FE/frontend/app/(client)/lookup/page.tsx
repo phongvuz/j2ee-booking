@@ -67,6 +67,7 @@ export default function Lookup() {
 
       <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100 mb-8">
         <p className="mb-4 text-sm text-gray-600">Tra cứu vé đang chờ kết nối backend.</p>
+        <Link href="/payment" className="mb-4 inline-block font-semibold text-brand-primary underline">Thanh toán đơn đang chờ</Link>
         <form onSubmit={handleSearch}>
           <fieldset disabled className="flex flex-col gap-4">
           <div>

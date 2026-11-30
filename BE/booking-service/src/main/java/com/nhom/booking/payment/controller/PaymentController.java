@@ -9,6 +9,7 @@ import com.nhom.booking.payment.dto.CounterOrderRequest;
 import com.nhom.booking.payment.dto.CounterPaymentRequest;
 import com.nhom.booking.payment.dto.PaymentReviewResponse;
 import com.nhom.booking.payment.dto.VnpayIpnResponse;
+import com.nhom.booking.payment.dto.VnpayPaymentStatus;
 import com.nhom.booking.order.service.BookingLookupLimit;
 import com.nhom.booking.order.service.BookingPhone;
 import com.nhom.booking.payment.service.PaymentService;
@@ -77,6 +78,13 @@ public class PaymentController {
     public ResponseEntity<ApiResponse<String>> showReturn() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new ApiResponse<>(200, "Tra cứu vé để xem trạng thái thanh toán đã được máy chủ xác nhận."));
+    }
+
+    @GetMapping("/payments/vnpay/status")
+    public ResponseEntity<ApiResponse<VnpayPaymentStatus>> vnpayStatus(
+            @RequestParam MultiValueMap<String, String> parameters) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new ApiResponse<>(200, payments.readVnpayStatus(parameters)));
     }
 
     @PostMapping("/orders/{id}/counter-payments")

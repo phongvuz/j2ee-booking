@@ -49,6 +49,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking
       DB_USERNAME_LOCAL: booking
       DB_PASSWORD_LOCAL: ${POSTGRES_PASSWORD:-booking_local}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:3000/success}
     ports: ["127.0.0.1:${BOOKING_PORT:-8081}:8081"]
     depends_on:
       postgres: {condition: service_healthy}
