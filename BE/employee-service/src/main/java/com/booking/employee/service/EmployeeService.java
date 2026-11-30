@@ -31,35 +31,59 @@ public class EmployeeService {
         return mapper.toResponse(find(id));
     }
 
+    public record EmployeePage(List<Employee> content, int page, int size, long totalElements, int totalPages) {}
+
+    public EmployeePage search(EmployeeStatus status, String role, String department, String search, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phân trang không hợp lệ.");
+        var result = employees.search(status, role.strip(), department.strip(), search.strip(), org.springframework.data.domain.PageRequest.of(
+                page, size, org.springframework.data.domain.Sort.by("id")));
+        return new EmployeePage(result.getContent(), page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
+    public List<String> onLeaveNames() {
+        return employees.findTop3ByStatusOrderById(EmployeeStatus.ON_LEAVE).stream().map(Employee::getName).toList();
+    }
+
+    public Employee get(Long id) { return employees.findById(id).orElseThrow(EmployeeService::notFound); }
+
     public Headcount headcount() {
         var totals = new EnumMap<EmployeeStatus, Long>(EmployeeStatus.class);
         employees.countByWorkStatus().forEach(row -> totals.put(row.getStatus(), row.getTotal()));
         long working = totals.getOrDefault(EmployeeStatus.WORKING, 0L);
         long onLeave = totals.getOrDefault(EmployeeStatus.ON_LEAVE, 0L);
-        return new Headcount(working + onLeave, working, onLeave, totals.getOrDefault(EmployeeStatus.RESIGNED, 0L));
+        long resigned = totals.getOrDefault(EmployeeStatus.RESIGNED, 0L);
+        return new Headcount(working + onLeave, working, onLeave, resigned, working + onLeave + resigned,
+                employees.countCurrentDrivers());
     }
 
     public boolean isDriverEligible(Long id) {
         var employee = find(id);
         String role = employee.getRole().strip();
         return employee.getStatus() == EmployeeStatus.WORKING
-                && (role.equalsIgnoreCase("Tài xế") || role.equalsIgnoreCase("Driver"));
+                && driverRole(role);
     }
 
-    public EmployeeResponse create(EmployeeRequest request) {
-        return mapper.toResponse(save(mapper.toEntity(request)));
+    public Employee create(EmployeeRequest request) {
+        request.validate();
+        var employee = new Employee(request.msnv(), request.name(), request.role(), request.phone());
+        applyDetails(employee, request);
+        return save(employee);
     }
 
     @Transactional
     public EmployeeResponse update(Long id, EmployeeRequest request) {
         Employee employee = findForUpdate(id);
+        if (!driverRole(request.role())) requireUnassigned(id);
+        applyDetails(employee, request);
         employee.updateProfile(request.msnv(), request.name(), request.role(), request.phone());
         return mapper.toResponse(save(employee));
     }
 
     @Transactional
     public void resign(Long id) {
-        findForUpdate(id).resign();
+        var employee = findForUpdate(id);
+        requireUnassigned(id);
+        employee.resign();
     }
 
     @Transactional
@@ -71,12 +95,24 @@ public class EmployeeService {
         if (employee.getStatus() == EmployeeStatus.RESIGNED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Nhân viên đã nghỉ việc.");
         }
-        employee.updateWorkStatus(status);
+<<<<<<< HEAD
+        if ("ON_LEAVE".equals(status)) requireUnassigned(id);
+        employee.updateWorkStatus(EmployeeStatus.valueOf(status));
+        return employee;
+=======
         return mapper.toResponse(employee);
     }
 
-    private Employee find(Long id) {
-        return employees.findById(id).orElseThrow(EmployeeService::notFound);
+
+    private void requireUnassigned(long id) {
+        if (employees.hasScheduledTrips(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tài xế đang phụ trách chuyến mở bán hoặc đang chạy.");
+        }
+    }
+
+    private void applyDetails(Employee employee, EmployeeRequest request) {
+        employee.updateDetails(request.email(), request.department(), request.avatar(), request.identityCard(),
+                request.address(), request.startDate());
     }
 
     private Employee findForUpdate(Long id) {
@@ -94,12 +130,12 @@ public class EmployeeService {
             if (exception.getMostSpecificCause() instanceof SQLException sqlException
                     && "23505".equals(sqlException.getSQLState())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Mã nhân viên hoặc số điện thoại đã tồn tại.", exception);
+                        "Mã nhân viên, email hoặc số điện thoại đã tồn tại.", exception);
             }
             throw exception;
         }
     }
 
-    public record Headcount(long current, long working, long onLeave, long resigned) {
+    public record Headcount(long current, long working, long onLeave, long resigned, long total, long drivers) {
     }
 }

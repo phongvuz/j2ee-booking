@@ -29,6 +29,11 @@ public class Bus {
     @Column(name = "seat_count", nullable = false)
     private int seatCount;
 
+    @Column(name = "seat_layout_version", nullable = false, length = 30)
+    private String seatLayoutVersion = "ABC_ROW_V1";
+
+    public String getSeatLayoutVersion() { return seatLayoutVersion; }
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private BusStatus status;
@@ -45,6 +50,10 @@ public class Bus {
         this.plateNumber = plateNumber;
         this.type = type;
         this.seatCount = seatCount;
+        this.status = status;
+    }
+
+    public void changeStatus(BusStatus status) {
         this.status = status;
     }
 

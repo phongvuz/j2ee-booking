@@ -14,3 +14,9 @@ spring:
     init:
       mode: always
       schema-locations: classpath:db/schema-postgresql.sql
+
+trip:
+  jwt:
+    issuer: ${TRIP_JWT_ISSUER}
+    jwks-uri: ${TRIP_JWT_JWKS_URI}
+    audience: ${TRIP_JWT_AUDIENCE:trip-service}

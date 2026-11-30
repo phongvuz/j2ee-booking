@@ -62,9 +62,21 @@ public class Order {
     @Column(name = "total_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalPrice;
 
+    @Column(name = "original_seats")
+    private String originalSeats;
+
+    @Column(name = "refund_amount", precision = 12, scale = 2)
+    private BigDecimal refundAmount;
+
+    @Column(name = "refund_reference", insertable = false, updatable = false)
+    private String refundReference;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private OrderStatus status;
+
+    @Column(name = "paid_at")
+    private java.time.Instant paidAt;
 
     @Column(name = "booking_date", nullable = false)
     private LocalDateTime bookingDate;

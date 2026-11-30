@@ -1,0 +1,87 @@
+name: j2ee-backend
+
+x-jwt: &jwt
+  JWT_ISSUER: http://local-auth:8090
+  JWT_JWKS_URI: http://local-auth:8090/jwks.json
+  TRIP_JWT_ISSUER: http://local-auth:8090
+  TRIP_JWT_JWKS_URI: http://local-auth:8090/jwks.json
+  EMPLOYEE_JWT_ISSUER: http://local-auth:8090
+  EMPLOYEE_JWT_JWKS_URI: http://local-auth:8090/jwks.json
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: booking
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
+      TZ: Asia/Ho_Chi_Minh
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5433}:5432"]
+    volumes: ["booking_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booking -d booking"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Bộ phát khóa thử nghiệm; chỉ cấp token qua docker compose exec, không có API đăng nhập.
+  local-auth:
+    image: node:22-alpine
+    working_dir: /fixture
+    command: ["node", "local-auth.cjs"]
+    volumes: ["./tests/local-auth.cjs:/fixture/local-auth.cjs:ro"]
+    environment:
+      AUTH_HOST: 0.0.0.0
+      AUTH_PORT: 8090
+      JWT_ISSUER: http://local-auth:8090
+    ports: ["127.0.0.1:${AUTH_PORT:-8090}:8090"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/jwks.json').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  booking:
+    build: {context: ., args: {SERVICE: booking-service}}
+    environment:
+      <<: *jwt
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking
+      DB_USERNAME_LOCAL: booking
+      DB_PASSWORD_LOCAL: ${POSTGRES_PASSWORD:-booking_local}
+    ports: ["127.0.0.1:${BOOKING_PORT:-8081}:8081"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      local-auth: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/8081"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  trips:
+    build: {context: ., args: {SERVICE: TripService}}
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/booking
+      DB_USERNAME: booking
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
+    ports: ["127.0.0.1:${TRIP_PORT:-8080}:8080"]
+    depends_on:
+      booking: {condition: service_healthy}
+
+  employees:
+    build: {context: ., args: {SERVICE: employee-service}}
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/booking
+      DB_USERNAME: booking
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
+      DASHBOARD_ORDERS_STATS_URL: http://booking:8081/api/v1/orders/stats
+      DASHBOARD_BUSES_STATS_URL: http://trips:8080/api/buses/stats
+    ports: ["127.0.0.1:${EMPLOYEE_PORT:-8082}:8082"]
+    depends_on:
+      booking: {condition: service_healthy}
+
+volumes:
+  booking_data:

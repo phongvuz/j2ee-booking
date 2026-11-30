@@ -11,8 +11,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * TẠM THỜI - bản tối giản (không map password_hash).
- * Khi Người 4 (Auth) push entity User đầy đủ, hãy XÓA file này và dùng bản của họ.
+ * Chỉ đọc ID/tên/vai trò để gắn đơn với tài khoản, không trả hoặc xử lý mật khẩu.
+ * Dịch vụ Auth sở hữu việc đăng nhập và ánh xạ người dùng từ JWT.
  */
 @Entity
 @Table(name = "users")

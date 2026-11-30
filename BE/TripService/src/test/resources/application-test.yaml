@@ -4,13 +4,21 @@ spring:
     username: ${TEST_DB_USERNAME:postgres}
     password: ${TEST_DB_PASSWORD:}
     hikari:
-      schema: tripservice_test
+      schema: tripservice_lifecycle_test
+      maximum-pool-size: 4
   jpa:
     properties:
       hibernate:
-        default_schema: tripservice_test
+        default_schema: tripservice_lifecycle_test
+  flyway:
+    default-schema: tripservice_lifecycle_test
+    locations: classpath:booking-test-migrations
   sql:
     init:
-      schema-locations:
-        - classpath:db/test-schema.sql
-        - classpath:db/schema-postgresql.sql
+      mode: never
+
+trip:
+  jwt:
+    issuer: https://issuer.test
+    jwks-uri: http://127.0.0.1:1/no-test-keys
+    audience: trip-service

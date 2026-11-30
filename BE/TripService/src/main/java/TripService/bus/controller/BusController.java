@@ -1,6 +1,9 @@
 package TripService.bus.controller;
 
 import TripService.bus.dto.BusRequest;
+import TripService.bus.entity.BusStatus;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.web.bind.annotation.PatchMapping;
 import TripService.bus.dto.BusResponse;
 import TripService.bus.service.BusService;
 import TripService.common.dto.PageResponse;
@@ -43,9 +46,24 @@ public class BusController {
 
     @GetMapping
     public PageResponse<BusResponse> getAll(
+            @RequestParam(required = false) BusStatus status,
+            @RequestParam(defaultValue = "") String type,
+            @RequestParam(defaultValue = "") String search,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return busService.getAll(page, size);
+        return busService.getAll(status, type, search, page, size);
+    }
+
+    @GetMapping("/stats")
+    public BusService.BusStats stats() {
+        return busService.stats();
+    }
+
+    public record StatusRequest(@NotNull BusStatus status) {}
+
+    @PatchMapping("/{id}/status")
+    public BusResponse changeStatus(@PathVariable @Positive Long id, @Valid @RequestBody StatusRequest request) {
+        return busService.changeStatus(id, request.status());
     }
 
     @PutMapping("/{id}")

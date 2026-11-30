@@ -10,9 +10,8 @@ import org.springframework.data.repository.query.Param;
 import java.util.Optional;
 
 /**
- * TẠM THỜI - bản tối giản của module Order.
- * Khi người phụ trách Trips push TripRepository của họ, hãy gộp: giữ lại
- * phương thức findByIdForUpdate này trong file của họ rồi xóa file tạm.
+ * Khóa cùng dòng trips mà TripService dùng để sửa lịch và thay đổi trạng thái.
+ * Hai ứng dụng có repository riêng nhưng cùng database/schema PostgreSQL.
  */
 public interface TripRepository extends JpaRepository<Trip, Long> {
 

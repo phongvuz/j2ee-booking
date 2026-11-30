@@ -3,6 +3,7 @@ package TripService.bus.service.impl;
 import TripService.bus.dto.BusRequest;
 import TripService.bus.dto.BusResponse;
 import TripService.bus.entity.Bus;
+import TripService.bus.entity.BusStatus;
 import TripService.bus.mapper.BusMapper;
 import TripService.bus.repository.BusRepository;
 import TripService.bus.service.BusService;
@@ -48,8 +49,8 @@ public class BusServiceImpl implements BusService {
     }
 
     @Override
-    public PageResponse<BusResponse> getAll(int page, int size) {
-        return PageResponse.from(busRepository.findAll(PageRequest.of(page, size, Sort.by("id")))
+    public PageResponse<BusResponse> getAll(BusStatus status, String type, String search, int page, int size) {
+        return PageResponse.from(busRepository.search(status, type.strip(), search.strip(), PageRequest.of(page, size, Sort.by("id")))
                 .map(busMapper::toResponse));
     }
 
@@ -66,6 +67,7 @@ public class BusServiceImpl implements BusService {
         if (bus.getSeatCount() != request.seatCount() && tripRepository.existsByBusId(id)) {
             throw new BusinessConflictException("Cannot change seat count while trips reference this bus.");
         }
+        checkStatus(id, request.status());
         busMapper.updateEntity(request, bus);
         return busMapper.toResponse(busRepository.saveAndFlush(bus));
     }
@@ -79,6 +81,28 @@ public class BusServiceImpl implements BusService {
         }
         busRepository.delete(bus);
         busRepository.flush();
+    }
+
+    @Override
+    public BusStats stats() {
+        return new BusStats(busRepository.countByStatus(BusStatus.ACTIVE), busRepository.countByStatus(BusStatus.MAINTENANCE),
+                busRepository.countByStatus(BusStatus.INACTIVE), tripRepository.count(),
+                busRepository.findTop3ByStatusOrderById(BusStatus.MAINTENANCE).stream().map(Bus::getPlateNumber).toList());
+    }
+
+    @Override
+    @Transactional
+    public BusResponse changeStatus(Long id, BusStatus status) {
+        Bus bus = findForUpdate(id);
+        checkStatus(id, status);
+        bus.changeStatus(status);
+        return busMapper.toResponse(bus);
+    }
+
+    private void checkStatus(Long id, BusStatus status) {
+        if (status != BusStatus.ACTIVE && tripRepository.hasScheduledBus(id)) {
+            throw new BusinessConflictException("Xe còn chuyến đang mở bán hoặc đang chạy.");
+        }
     }
 
     private Bus findForUpdate(Long id) {

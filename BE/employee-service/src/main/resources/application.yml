@@ -1,5 +1,6 @@
 server:
-  address: 127.0.0.1
+  address: ${SERVER_ADDRESS:0.0.0.0}
+  port: ${SERVER_PORT:8082}
 
 employee:
   jwt:
@@ -12,6 +13,13 @@ dashboard:
   buses-stats-url: ${DASHBOARD_BUSES_STATS_URL:}
 
 spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/booking}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
+  mvc:
+    problemdetails:
+      enabled: true
   jpa:
     hibernate:
       ddl-auto: validate

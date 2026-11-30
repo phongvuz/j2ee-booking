@@ -1,6 +1,8 @@
 package com.booking.employee.config;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -62,8 +64,12 @@ public class SecurityConfig {
                         .requestMatchers("/employees", "/employees/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/dashboard/stats").hasRole("ADMIN")
                         .anyRequest().denyAll())
-                .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
-                .oauth2ResourceServer(oauth2 -> oauth2.authenticationEntryPoint(unauthorized)
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint((request, response, failure) -> {
+                            response.setHeader("WWW-Authenticate", "Bearer");
+                            writeProblem(response, 401, "Authentication required");
+                        })
+                        .accessDeniedHandler((request, response, failure) -> writeProblem(response, 403, "Admin access required"))
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();
     }
@@ -80,5 +86,12 @@ public class SecurityConfig {
                 new JwtClaimValidator<String>(JwtClaimNames.SUB, StringUtils::hasText),
                 new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull)));
         return decoder;
+    }
+
+    private static void writeProblem(HttpServletResponse response, int status, String title) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/problem+json");
+        response.getWriter().write("{\"type\":\"about:blank\",\"status\":" + status
+                + ",\"title\":\"" + title + "\",\"detail\":\"" + title + "\"}");
     }
 }
