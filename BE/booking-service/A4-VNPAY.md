@@ -45,8 +45,9 @@ Khi chạy bằng Docker Compose, điền các biến gửi thư trong `BE/.env`
 | --- | --- |
 | `POST /api/v1/orders` | Tạo đơn. Form có thể gửi thêm `customerEmail`. |
 | `POST /api/v1/payments/vnpay` | Nhận `pnr`, `phone` và `email` nếu đơn thiếu địa chỉ nhận. Trả `201` với `data.paymentUrl`, `data.reference` và `data.expiresAt`. |
-| `GET /api/v1/payments/vnpay/ipn` | Nhận callback do máy chủ VNPay gửi. IPN thành công chốt đơn khi đủ điều kiện. |
-| `GET /api/v1/payments/vnpay/status` | Nhận tham số đã ký của Return URL. Kiểm tra chữ ký rồi đọc biên nhận để trả trạng thái. |
+| `GET /api/v1/payments/vnpay/ipn` | Nhận callback do máy chủ VNPay gửi. Chốt đơn khi giao dịch hợp lệ và vé còn khả dụng. |
+| `POST /api/v1/payments/vnpay/return` | Nhận phản hồi có chữ ký từ trang quay về. Áp dụng cùng điều kiện chốt đơn như IPN. |
+| `GET /api/v1/payments/vnpay/status` | Kiểm tra chữ ký của phản hồi và đọc trạng thái biên nhận. |
 | `GET /api/v1/payments/vnpay/return` | Trả hướng dẫn tra cứu nếu merchant dùng URL backend làm đích quay về. |
 | `POST /api/v1/orders/{id}/counter-payments` | STAFF hoặc ADMIN ghi khoản đã thu bằng `CASH` hoặc `BANK_TRANSFER`. Thay đường dẫn `/pay` cũ. |
 | `GET /api/v1/payments/review?page=0&size=10` | STAFF hoặc ADMIN xem các khoản cần đối soát. |
@@ -54,7 +55,8 @@ Khi chạy bằng Docker Compose, điền các biến gửi thư trong `BE/.env`
 Khách nhập email khi đặt đơn hoặc trong checkout đầu tiên. Java giữ email đã lưu trên đơn. Form có thông tin hồ sơ có thể điền sẵn vào ô email để khách xác nhận. Thử các yêu cầu bằng [payments.http](http/payments.http).
 
 Form Next.js gửi PNR, số điện thoại và email đến route handler cùng origin, rồi chuyển trình duyệt
-tới URL VNPay do Booking tạo. Trang kết quả gửi nguyên tham số VNPay về Booking để đọc biên nhận.
+tới URL VNPay do Booking tạo. Khi khách quay về `/success`, Next.js chuyển phản hồi đã ký đến Booking
+để tự động chốt đơn, sau đó mở `/success/result` để hiển thị trạng thái biên nhận.
 
 ## Chương 3. Validate Data, Enum và Response
 
@@ -72,7 +74,7 @@ Entity dùng Lombok cho getter và constructor. `OrderMapper` dùng MapStruct đ
 
 ## Chương 6. JPA và Hibernate
 
-Flyway V4 thêm hạn thanh toán, lần tạo checkout, biên nhận tiền và hàng đợi thư. IPN khóa dòng đơn bằng `PESSIMISTIC_WRITE`. Khóa chính biên nhận theo mã giao dịch VNPay chặn ghi lặp. Nếu nhận tiền sau hạn, sau khi hủy hoặc sau khi đơn đã chốt, biên nhận vào `REVIEW`. Đơn quá hạn được trả ghế và IPN muộn không bán lại ghế cho đơn cũ.
+Flyway V4 thêm hạn thanh toán, lần tạo checkout, biên nhận tiền và hàng đợi thư. Booking khóa dòng đơn bằng `PESSIMISTIC_WRITE` khi chốt giao dịch. Khóa chính biên nhận theo mã giao dịch VNPay chặn ghi lặp khi IPN và phản hồi từ trang quay về đến cùng lúc. Giao dịch mới đến sau hạn, sau khi hủy hoặc sau khi đơn đã chốt được đưa vào `REVIEW`. Đơn quá hạn được trả ghế.
 
 Nhân viên dùng `GET /api/v1/payments/ledger` để xem biên nhận. Với khoản `REVIEW`, hoàn tiền trong cổng VNPay, rồi gọi `PUT /api/v1/payments/review/{id}/refund` với `reference` và `actuallyRefunded: true`. Hệ thống lưu `REFUNDED`, chứng từ, thời điểm và người xử lý. Lặp lại cùng chứng từ giữ nguyên kết quả.
 

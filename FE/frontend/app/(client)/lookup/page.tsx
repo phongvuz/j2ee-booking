@@ -60,9 +60,7 @@ export default function Lookup() {
     <div className="max-w-3xl mx-auto py-12 px-4">
       <div className="text-center mb-8">
         <h2 className="text-3xl font-bold text-gray-800 mb-2">TRA CỨU THÔNG TIN VÉ</h2>
-        <p className="text-gray-500">
-          Nhập mã đặt chỗ (PNR) và số điện thoại hành khách để tra cứu vé.
-        </p>
+      
       </div>
 
       <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100 mb-8">

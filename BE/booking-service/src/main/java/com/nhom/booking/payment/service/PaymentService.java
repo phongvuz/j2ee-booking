@@ -136,7 +136,7 @@ public class PaymentService {
         String receiptId = receiptId(fields);
         if (receiptId == null) return VnpayPaymentStatus.INVALID;
 
-        // Return URL chỉ đọc biên nhận. IPN là nơi duy nhất chốt thanh toán VNPay.
+        // Đọc biên nhận do IPN hoặc phản hồi đã ký từ trang quay về ghi nhận.
         PaymentReceipt receipt = receipts.findById(receiptId).orElse(null);
         if (receipt == null) return VnpayPaymentStatus.PENDING;
         if (!reference.equals(receipt.getReference()) || !attempt.getOrderId().equals(receipt.getOrderId())

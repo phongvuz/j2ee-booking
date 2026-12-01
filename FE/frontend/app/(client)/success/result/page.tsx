@@ -28,13 +28,14 @@ export default async function SuccessPage({ searchParams }: {
       const { data } = await response.json();
       switch (data) {
         case "PAID":
-          title = "Thanh toán đã được xác nhận";
-          message = "Backend đã nhận biên nhận từ VNPay và chốt vé.";
+          title = "Thanh toán thành công";
+          message = "Vé của bạn đã được xác nhận. Thông tin vé sẽ được gửi đến email bạn đã cung cấp.";
           canOpenCheckout = false;
           break;
         case "PENDING":
-          title = "Đang chờ VNPay xác nhận";
-          message = "Có thể mất vài giây để hệ thống nhận thông báo. Kiểm tra lại trước khi thanh toán lần nữa.";
+          // Booking chỉ trả PENDING sau khi xác thực kết quả thành công từ VNPay.
+          title = "Thanh toán thành công trên VNPay";
+          message = "Hệ thống đang xác nhận vé và chuẩn bị gửi email. Vui lòng không thanh toán lại.";
           canCheckAgain = true;
           canOpenCheckout = false;
           break;

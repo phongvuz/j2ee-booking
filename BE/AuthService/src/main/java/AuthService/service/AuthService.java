@@ -130,9 +130,9 @@ public class AuthService {
     }
 
     public static void validatePassword(String password) {
-        if (password == null || password.length() < 12 || password.isBlank()
+        if (password == null || password.length() < 6 || password.isBlank()
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu cần ít nhất 12 ký tự và tối đa 72 byte UTF-8.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu cần ít nhất 6 ký tự và tối đa 72 byte UTF-8.");
         }
     }
     public static ResponseStatusException badCredentials() {

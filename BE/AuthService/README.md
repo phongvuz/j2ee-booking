@@ -15,7 +15,7 @@ $env:DB_PASSWORD = '<mat-khau-database>'
 $env:AUTH_ISSUER = 'http://localhost:8090'
 $env:AUTH_PUBLIC_URL = 'http://localhost:8090'
 $env:AUTH_ADMIN_USERNAME = 'admin-root'
-$env:AUTH_ADMIN_PASSWORD = '<mat-khau-quan-tri-it-nhat-12-ky-tu>'
+$env:AUTH_ADMIN_PASSWORD = '<mat-khau-quan-tri-it-nhat-6-ky-tu>'
 $env:AUTH_ADMIN_EMAIL = 'admin@example.com'
 mvn spring-boot:run
 ```
@@ -62,7 +62,7 @@ volume `auth_keys`; không xóa volume khi chỉ nâng phiên bản ứng dụng
 Đăng nhập: `{"username":"nguyenvana","password":"Mot-khau-manh-1234"}`.
 Có thể dùng email thay username. Username/email so khớp không phân biệt hoa thường.
 Username mới gồm 3–50 ký tự chữ/số/dấu chấm/gạch dưới/gạch ngang, không có `@`.
-Mật khẩu giữ nguyên khoảng trắng và chữ hoa/thường, tối thiểu 12 ký tự, tối đa
+Mật khẩu giữ nguyên khoảng trắng và chữ hoa/thường, tối thiểu 6 ký tự, tối đa
 72 **byte UTF-8** trước khi dùng BCrypt cost 12. Không cắt mật khẩu dài rồi đem so sánh.
 
 Response gồm `accessToken`, `tokenType: Bearer`, `expiresIn`, `refreshToken`, `user`.

@@ -14,7 +14,7 @@ public final class AuthDtos {
             @NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9._-]{2,49}") String username,
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 150) String fullName,
-            @NotBlank @Size(min = 12, max = 72) String password) {
+            @NotBlank @Size(min = 6, max = 72) String password) {
         public Register {
             username = username == null ? null : username.strip();
             email = email == null ? null : email.strip().toLowerCase(java.util.Locale.ROOT);

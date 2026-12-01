@@ -63,7 +63,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/trips/*/booked-seats", ORDERS + "/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn",
                                 "/api/v1/payments/vnpay/return", "/api/v1/payments/vnpay/status").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay", "/api/v1/payments/vnpay/return").permitAll()
                         .requestMatchers(HttpMethod.POST, ORDERS).permitAll()
                         .requestMatchers(HttpMethod.GET, ORDERS + "/mine").hasRole("CLIENT")
                         .requestMatchers(HttpMethod.GET, ORDERS + "/stats").hasRole("ADMIN")

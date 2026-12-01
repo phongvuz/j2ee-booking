@@ -33,12 +33,12 @@ export default function RegisterForm({ onLogin, onSuccess }: { onLogin: () => vo
         <input name="email" type="email" required maxLength={254} autoComplete="email" className={fieldClass} />
       </label>
       <label className="block text-sm font-semibold">Mật khẩu
-        <input name="password" type="password" required minLength={12} maxLength={72} autoComplete="new-password" className={fieldClass} />
+        <input name="password" type="password" required minLength={6} maxLength={72} autoComplete="new-password" className={fieldClass} />
       </label>
       <label className="block text-sm font-semibold">Nhập lại mật khẩu
-        <input name="confirm" type="password" required minLength={12} maxLength={72} autoComplete="new-password" className={fieldClass} />
+        <input name="confirm" type="password" required minLength={6} maxLength={72} autoComplete="new-password" className={fieldClass} />
       </label>
-      <p className="text-xs text-slate-600">Mật khẩu tối thiểu 12 ký tự, tối đa 72 byte UTF-8.</p>
+      <p className="text-xs text-slate-600">Mật khẩu tối thiểu 6 ký tự, tối đa 72 byte UTF-8.</p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button className="w-full rounded-xl bg-brand-primary py-3 font-bold text-white disabled:opacity-60">{pending ? "Đang đăng ký…" : "Đăng ký"}</button>
       <button type="button" onClick={onLogin} className="w-full text-sm font-semibold text-brand-primary">Đã có tài khoản? Đăng nhập</button>

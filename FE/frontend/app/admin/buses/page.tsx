@@ -108,13 +108,7 @@ export default function AdminBusesPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
             <span>Quản lý Đội xe</span>
-            <span className="text-xs bg-emerald-100 text-emerald-800 font-semibold px-2.5 py-0.5 rounded-full">
-              {pagination.total} xe
-            </span>
           </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            Quản lý số hiệu xe, biển kiểm soát, loại giường phòng và lịch trình bảo dưỡng
-          </p>
         </div>
 
         <div className="flex items-center gap-3">

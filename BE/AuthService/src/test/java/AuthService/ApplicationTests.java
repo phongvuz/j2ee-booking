@@ -30,8 +30,8 @@ class ApplicationTests {
     }
 
     @Test
-    void passwordLengthIsMeasuredInUtf8BytesBeforeBcrypt() {
-        assertThatCode(() -> AuthService.validatePassword("correct-horse-123")).doesNotThrowAnyException();
+    void passwordRequiresSixCharactersAndAtMost72Utf8Bytes() {
+        assertThatCode(() -> AuthService.validatePassword("V6pass")).doesNotThrowAnyException();
         assertThatThrownBy(() -> AuthService.validatePassword("short"))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThatThrownBy(() -> AuthService.validatePassword("ậ".repeat(25)))

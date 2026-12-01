@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { renderToStaticMarkup } = require("react-dom/server");
 const { load } = require("./load-ts.cjs");
 
 test("checkout accepts both VNPay Sandbox hosts and rejects other payment URLs", async () => {
@@ -23,4 +24,49 @@ test("checkout accepts both VNPay Sandbox hosts and rejects other payment URLs",
     assert.equal(response.status, status, paymentUrl);
     if (status === 201) assert.equal((await response.json()).data.paymentUrl, paymentUrl);
   }
+});
+
+test("VNPay return shows payment success before the ticket is confirmed only for a verified result", async () => {
+  for (const [status, heading] of [
+    ["PENDING", "Thanh toán thành công trên VNPay"],
+    ["PAID", "Thanh toán thành công"],
+    ["FAILED", "Giao dịch chưa thành công"],
+    ["INVALID", "Kết quả VNPay không hợp lệ"],
+    ["REVIEW", "Giao dịch cần đối soát"],
+  ]) {
+    const { default: SuccessPage } = load("app/(client)/success/result/page.tsx", {
+      "@/lib/vnpay-server": {
+        requestBookingPayment: async () => Response.json({ data: status }),
+      },
+    });
+    const page = await SuccessPage({ searchParams: Promise.resolve({ vnp_SecureHash: "test", vnp_ResponseCode: "00" }) });
+    const html = renderToStaticMarkup(page);
+    assert.ok(html.includes(`>${heading}</h1>`), status);
+    if (status === "PENDING") {
+      assert.match(html, /Hệ thống đang xác nhận vé/);
+      assert.doesNotMatch(html, /href="\/payment"/);
+    }
+  }
+});
+
+test("VNPay browser callback forwards signed fields to Booking before redirecting", async () => {
+  const calls = [];
+  const { GET } = load("app/(client)/success/route.ts", {
+    "@/lib/vnpay-server": {
+      requestBookingPayment: async (path, options) => {
+        calls.push([path, options.method, options.body.toString()]);
+        return new Response(null, { status: 204 });
+      },
+    },
+  });
+  const signedFields = "vnp_ResponseCode=00&vnp_TransactionStatus=00&vnp_OrderInfo=Dat+ve&vnp_SecureHash=test";
+  const request = (query) => new Request(`http://localhost:3000/success?${query}`);
+  const result = await GET(request(`${signedFields}&next=https://example.com`));
+  assert.equal(result.status, 303);
+  assert.equal(result.headers.get("Location"), `/success/result?${signedFields}`);
+  assert.deepEqual(calls, [["/return", "POST", signedFields]]);
+  const unsigned = await GET(request("vnp_ResponseCode=00&vnp_TransactionStatus=00"));
+  assert.equal(unsigned.headers.get("Location"), "/success/result");
+  await GET(request(signedFields.replace("ResponseCode=00", "ResponseCode=24")));
+  assert.equal(calls.length, 1);
 });

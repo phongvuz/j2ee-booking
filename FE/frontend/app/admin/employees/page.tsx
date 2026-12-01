@@ -127,13 +127,7 @@ function AdminEmployeesContent() {
         <div>
           <h1 className="text-2xl font-bold text-gray-800 tracking-tight flex items-center gap-2">
             <span>Quản lý Nhân sự</span>
-            <span className="text-xs bg-orange-100 text-brand-primary font-semibold px-2.5 py-0.5 rounded-full">
-              {pagination.total} nhân viên
-            </span>
           </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            Quản lý danh sách tài xế, phụ xe, nhân viên điều hành và văn phòng
-          </p>
         </div>
 
         <div className="flex items-center gap-3">

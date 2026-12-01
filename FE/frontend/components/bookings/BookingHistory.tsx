@@ -25,7 +25,6 @@ interface BookingHistoryItem {
 export default function BookingHistory({ bookings, now }: { bookings: BookingHistoryItem[]; now: number }) {
   return <div className="mx-auto max-w-4xl px-4 py-10">
     <h1 className="text-3xl font-bold text-gray-900">Lịch sử đặt vé</h1>
-    <p className="mt-2 mb-8 text-gray-500">Xem lại các vé đã đặt của bạn, từ mới nhất đến cũ nhất. Thời gian hiển thị theo giờ Việt Nam.</p>
     {bookings.length === 0 ? <div className="rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
       <h2 className="text-xl font-semibold">Bạn chưa có vé nào</h2>
       <p className="mt-2 text-gray-500">Các vé đã đặt bằng tài khoản này sẽ xuất hiện tại đây.</p>

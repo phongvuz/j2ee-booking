@@ -6,7 +6,8 @@ const dateFormatter = new Intl.DateTimeFormat("en-CA", {
 });
 
 export function formatDepartureDate(time: Date | string): string {
-  return dateFormatter.format(new Date(time));
+  const parts = Object.fromEntries(dateFormatter.formatToParts(new Date(time)).map(({ type, value }) => [type, value]));
+  return `${parts.year.padStart(4, "0")}-${parts.month}-${parts.day}`;
 }
 
 // Ngày đi tính theo giờ Việt Nam, kể cả khi server chạy ở múi giờ khác.
@@ -18,17 +19,19 @@ export function getDepartureDayRange(date: string) {
   return { gte: start, lt: end };
 }
 
-export function formatVietnamDateTime(time: Date | string): string {
+export function formatVietnamDateTime(time: Date | string, precision: "minute" | "second" = "minute"): string {
   const date = new Date(time);
   // datetime-local không có múi giờ: chuyển sang giờ Việt Nam trước khi hiển thị.
-  return new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
+  const local = new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString().split(".")[0];
+  return precision === "minute" ? local.slice(0, -3) : local;
 }
 
 export function parseVietnamDateTime(value: Date | string): Date {
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
-    if (!getDepartureDayRange(value.slice(0, 10)) || Number(value.slice(11, 13)) > 23 || Number(value.slice(14, 16)) > 59) return new Date(NaN);
-  }
-  return value instanceof Date ? value : new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? `${value}:00+07:00` : value);
+  if (value instanceof Date) return value;
+  const match = /^(\d{4}-\d{2}-\d{2})T((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?)(Z|[+-]\d{2}:\d{2})?$/.exec(value);
+  if (!match || !getDepartureDayRange(match[1])) return new Date(NaN);
+  const [, date, time, zone = "+07:00"] = match;
+  return new Date(`${date}T${time}${zone}`);
 }
 
 export function getVietnamMonthStart(time: Date, offset = 0): Date {

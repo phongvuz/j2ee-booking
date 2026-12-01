@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { SpringPage } from "@/lib/spring";
 import { spring } from "@/lib/spring";
 import { ApiError, buildQuery } from "@/lib/api-client";
-import { getDepartureDayRange, parseVietnamDateTime } from "@/lib/trip-search";
+import { formatVietnamDateTime, getDepartureDayRange, parseVietnamDateTime } from "@/lib/trip-search";
 import type { TripStats } from "@/types/trip";
 import { z } from "zod";
 
@@ -47,7 +47,7 @@ const employeeInput = z.object({
   status: z.enum(["Đang làm việc", "Nghỉ phép", "Đã nghỉ việc"]).optional(),
 });
 const tripInput = z.object({
-  from: z.string().trim().min(1).max(100), to: z.string().trim().min(1).max(100), time: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+  from: z.string().trim().min(1).max(100), to: z.string().trim().min(1).max(100), time: z.string({ error: "Giờ xuất bến không hợp lệ." }),
   busId: z.string().regex(/^[1-9][0-9]{0,14}$/), driverId: z.string().regex(/^[1-9][0-9]{0,14}$/).nullish(),
   endsAt: z.string().nullish(), price: z.number().int().positive().max(10000000),
   status: z.enum(["DRAFT", "OPEN", "DEPARTED", "COMPLETED", "CANCELLING", "CANCELLED"]),
@@ -172,10 +172,12 @@ export async function manageTrips(request: Request, query: URLSearchParams, path
     const time = parseVietnamDateTime(item.time);
     const endsAt = item.endsAt ? parseVietnamDateTime(item.endsAt) : null;
     if (Number.isNaN(time.getTime()) || endsAt && Number.isNaN(endsAt.getTime())) throw new ApiError("Ngày giờ không hợp lệ.", 400);
+    const [departureDate, departureTime] = formatVietnamDateTime(time, "second").split("T");
+    const departureFraction = item.time.match(/\.\d+/)?.[0] ?? "";
     const existing = id && await spring<SpringTrip>("trip", `/api/trips/${id}`, {}, token);
     await spring("trip", id ? `/api/trips/${id}` : "/api/trips", payload(method, {
       tripCode: existing ? existing.tripCode : key("TRIP"), busId: Number(item.busId),
-      departure: item.from, destination: item.to, departureDate: item.time.slice(0, 10), departureTime: item.time.slice(11, 16),
+      departure: item.from, destination: item.to, departureDate, departureTime: departureTime + departureFraction,
       price: item.price, status: item.status, driverId: item.driverId ? Number(item.driverId) : undefined, endsAt: endsAt?.toISOString(),
     }), token);
     return {};

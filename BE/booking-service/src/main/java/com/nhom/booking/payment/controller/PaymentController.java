@@ -85,6 +85,15 @@ public class PaymentController {
                 .body(new ApiResponse<>(200, "Tra cứu vé để xem trạng thái thanh toán đã được máy chủ xác nhận."));
     }
 
+    @PostMapping("/payments/vnpay/return")
+    public ResponseEntity<Void> confirmReturn(@RequestParam MultiValueMap<String, String> parameters) {
+        var result = payments.receiveIpn(parameters);
+        if (!VnpayIpnResponse.ACCEPTED.equals(result) && !VnpayIpnResponse.DUPLICATE.equals(result)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kết quả thanh toán VNPay không hợp lệ.");
+        }
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @GetMapping("/payments/vnpay/status")
     public ResponseEntity<ApiResponse<VnpayPaymentStatus>> vnpayStatus(
             @RequestParam MultiValueMap<String, String> parameters) {

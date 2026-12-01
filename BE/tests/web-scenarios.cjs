@@ -81,7 +81,8 @@ async function runWebScenarios({ request, base, google, vnpaySecret, trip, admin
   const pnr = created.data.pnr;
   const history = await expect(customer, '/bookings', 200);
   assert.ok((await history.text()).includes(pnr));
-  const lookup = await (await expect(guest, `/api/bookings?pnr=${pnr}&phone=${contact.phone}`, 200)).json();
+  const lookupPath = `/api/bookings?pnr=${pnr}&phone=${contact.phone}`;
+  const lookup = await (await expect(guest, lookupPath, 200)).json();
   assert.equal(lookup.data[0].pnr, pnr);
 
   const checkout = await (await expect(customer, '/api/payments/vnpay', 201, post({ pnr, ...contact }))).json();
@@ -95,9 +96,16 @@ async function runWebScenarios({ request, base, google, vnpaySecret, trip, admin
     return fields;
   };
   const paid = callback('123451');
-  assert.match(await (await expect(customer, '/success?' + paid, 200)).text(), /Đang chờ VNPay xác nhận/);
-  assert.equal((await request('booking', 'GET', '/api/v1/payments/vnpay/ipn?' + paid, undefined, 200, '')).RspCode, '00');
-  assert.match(await (await expect(customer, '/success?' + paid, 200)).text(), /Thanh toán đã được xác nhận/);
+  const returned = await expect(customer, '/success?' + paid, 303);
+  const resultPath = returned.headers.get('location');
+  assert.match(resultPath, /^\/success\/result\?/);
+  assert.match(await (await expect(customer, resultPath, 200)).text(), /Vé của bạn đã được xác nhận/);
+  const confirmed = await (await expect(guest, lookupPath, 200)).json();
+  assert.equal(confirmed.data[0].status, 'CONFIRMED');
+  const paidOrder = await (await expect(staff, `/admin/orders?pnr=${pnr}`, 200)).text();
+  assert.match(paidOrder, /Đã thanh toán/);
+  assert.doesNotMatch(paidOrder, /Xác nhận đã thu/);
+  assert.equal((await request('booking', 'GET', '/api/v1/payments/vnpay/ipn?' + paid, undefined, 200, '')).RspCode, '02');
   const duplicate = callback('123452');
   assert.equal((await request('booking', 'GET', '/api/v1/payments/vnpay/ipn?' + duplicate, undefined, 200, '')).RspCode, '00');
   assert.match(await (await expect(staff, '/admin/payments?status=REVIEW', 200)).text(), /VNP-123452/);
@@ -105,7 +113,7 @@ async function runWebScenarios({ request, base, google, vnpaySecret, trip, admin
   await expect(customer, '/api/operations', 403, post(refund));
   await expect(staff, '/api/operations', 200, post(refund));
   await expect(staff, '/api/operations', 200, post(refund));
-  assert.match(await (await expect(customer, '/success?' + duplicate, 200)).text(), /Giao dịch đã được hoàn tiền/);
+  assert.match(await (await expect(customer, '/success/result?' + duplicate, 200)).text(), /Giao dịch đã được hoàn tiền/);
 
   await expect(customer, '/api/auth/logout', 200, { method: 'POST' });
   await expect(customer, '/profile', 307);

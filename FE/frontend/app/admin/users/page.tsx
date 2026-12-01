@@ -11,7 +11,6 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
   const users = await spring<SpringPage<Account>>("auth", `/api/admin/users?page=${page - 1}&size=20`, {}, token);
   return <ManagePage title="Quản lý tài khoản" previous={page > 1 ? `?page=${page - 1}` : undefined}
     next={page < users.totalPages ? `?page=${page + 1}` : undefined}>
-    <p className="text-sm text-slate-600">{users.totalElements} tài khoản. Tài khoản mới đăng ký có quyền khách hàng.</p>
     {users.content.map((user) => <article key={user.id} className={`${cardClass} flex flex-wrap items-start justify-between gap-4`}>
       <div><h2 className="font-bold">{user.fullName || user.username}</h2>
         <p className="text-sm text-slate-600">{user.username} · {user.email || "Chưa có email"}</p>

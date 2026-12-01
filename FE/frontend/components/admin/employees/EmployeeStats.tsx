@@ -33,15 +33,7 @@ export function EmployeeStats({ stats }: EmployeeStatsProps) {
         </div>
       </div>
 
-      <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-center justify-between">
-        <div>
-          <p className="text-xs text-gray-500 font-medium uppercase">Đội xe (Tài & Phụ)</p>
-          <p className="text-2xl font-bold text-slate-800 mt-1">{stats.drivers}</p>
-        </div>
-        <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center font-bold text-lg">
-          <FaBus aria-hidden="true" className="inline-block shrink-0 align-middle" />
-        </div>
-      </div>
+  
     </div>
   );
 }

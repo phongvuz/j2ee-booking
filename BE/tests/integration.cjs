@@ -320,7 +320,7 @@ async function main() {
   assert.ok(alerts.systemAlerts.some(alert => alert.id === 'alert-maintenance'));
   assert.ok(alerts.systemAlerts.some(alert => alert.id === 'alert-leave'));
 
-  console.log('VNPay: checkout, return chỉ đọc, IPN đúng/sai và gửi lại');
+  console.log('VNPay: checkout, xác nhận từ trang quay về, IPN gửi lại và email vé');
   const paymentTrip = await create(form('VNPAY-TEST', b2, d2, '14:00', '16:00', 'OPEN'));
   const pending = await request('booking', 'POST', '/api/v1/orders', {
     ...orderBody, tripId: paymentTrip.id, holdOwnerToken: undefined, customerEmail: 'sandbox@example.test',
@@ -353,17 +353,27 @@ async function main() {
   tampered.set('vnp_Amount', '50000');
   const readStatus = async query => (await request('booking', 'GET', `/api/v1/payments/vnpay/status?${query}`, undefined, 200, '')).data;
   const sendIpn = async query => (await request('booking', 'GET', `/api/v1/payments/vnpay/ipn?${query}`, undefined, 200, '')).RspCode;
+  const confirmReturn = async (query, status) => {
+    const response = await fetch(`${base('booking')}/api/v1/payments/vnpay/return`, {
+      method: 'POST', body: query, signal: AbortSignal.timeout(15000),
+    });
+    assert.equal(response.status, status, await response.text());
+    checks++;
+  };
   assert.equal(await readStatus(tampered), 'INVALID');
+  await confirmReturn(tampered, 400);
   assert.equal(await sendIpn(tampered), '97');
   assert.equal(await sendIpn(signedCallback({ vnp_Amount: '50000' })), '04');
   assert.equal(await readStatus(signedCallback({ vnp_ResponseCode: '24', vnp_TransactionStatus: '02' })), 'FAILED');
   assert.equal(await readStatus(signed), 'PENDING');
   assert.equal((await request('booking', 'GET', `/api/v1/orders/${pending.id}`)).status, 'PENDING');
   assert.equal(await sql(`SELECT count(*) FROM ticket_emails WHERE order_id = ${pending.id}`), '0');
-  assert.equal(await sendIpn(signed), '00');
+  await confirmReturn(signed, 204);
+  await confirmReturn(signed, 204);
   assert.equal(await sendIpn(signed), '02');
   assert.equal(await readStatus(signed), 'PAID');
   assert.equal((await request('booking', 'GET', `/api/v1/orders/${pending.id}`)).status, 'PAID');
+  await request('booking', 'POST', `/api/v1/orders/${pending.id}/counter-payments`, { method: 'CASH' }, 409);
   const extraPayment = signedCallback({ vnp_TransactionNo: '987654322' });
   assert.equal(await sendIpn(extraPayment), '00');
   assert.equal(await readStatus(extraPayment), 'REVIEW');
