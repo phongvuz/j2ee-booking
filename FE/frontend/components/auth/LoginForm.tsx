@@ -12,7 +12,7 @@ export default function LoginForm({ onSuccess, onRegister, variant = "customer" 
 }) {
   const isAdmin = variant === "admin";
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isPending, setIsPending] = useState(false);
@@ -23,7 +23,7 @@ export default function LoginForm({ onSuccess, onRegister, variant = "customer" 
     if (submitting.current) return;
     setError("");
 
-    if (!email.trim() || !password) {
+    if (!identifier.trim() || !password) {
       setError("Vui lòng nhập đầy đủ thông tin!");
       return;
     }
@@ -37,7 +37,7 @@ export default function LoginForm({ onSuccess, onRegister, variant = "customer" 
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: email.trim(), password, audience: variant }),
+        body: JSON.stringify({ identifier: identifier.trim(), password, audience: variant }),
       });
       const data = await response.json();
       if (!response.ok || !data.success) {
@@ -68,20 +68,18 @@ export default function LoginForm({ onSuccess, onRegister, variant = "customer" 
 
       <div>
         <label htmlFor="login-identifier" className="block text-sm font-semibold text-gray-700 mb-1">
-          {isAdmin ? "Số điện thoại" : "Email hoặc Số điện thoại"}
+          Tên tài khoản hoặc email
         </label>
         <input
           id="login-identifier"
-          name="email"
+          name="identifier"
           autoComplete="username"
-          maxLength={isAdmin ? 10 : 191}
-          type={isAdmin ? "tel" : "text"}
-          pattern={isAdmin ? "0[0-9]{9}" : undefined}
+          maxLength={254}
+          type="text"
           required
           disabled={isPending}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder={isAdmin ? "Nhập số điện thoại quản trị viên" : "Nhập email hoặc số điện thoại"}
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
           className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand-primary focus:border-transparent outline-none transition bg-gray-50/50 focus:bg-white text-gray-800 text-sm"
         />
       </div>
@@ -97,7 +95,7 @@ export default function LoginForm({ onSuccess, onRegister, variant = "customer" 
             id="login-password"
             name="password"
             autoComplete="current-password"
-            maxLength={128}
+            maxLength={72}
             type={showPassword ? "text" : "password"}
             required
             disabled={isPending}

@@ -22,6 +22,7 @@ public final class AuthDtos {
         }
     }
     public record Login(@NotBlank @Size(max = 254) String username, @NotBlank @Size(max = 72) String password) {}
+    public record RoleChange(@NotNull Role role) {}
     public record Refresh(@NotBlank @Size(max = 128) String refreshToken) {}
     public record Exchange(@NotBlank @Size(max = 128) String code,
             @NotBlank @Pattern(regexp = "[A-Za-z0-9._~-]{43,128}") String codeVerifier) {}

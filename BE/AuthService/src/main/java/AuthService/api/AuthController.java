@@ -91,6 +91,11 @@ public class AuthController {
         return Map.of("content", result.getContent(), "page", page, "size", size,
                 "totalElements", result.getTotalElements(), "totalPages", result.getTotalPages());
     }
+    @PatchMapping("/api/admin/users/{id}/role")
+    public AuthDtos.Profile changeRole(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+            @Valid @RequestBody AuthDtos.RoleChange request) {
+        return auth.changeRole(jwt, id, request.role());
+    }
     private void requireGoogle() {
         if (!googleEnabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình đăng nhập Google.");
     }

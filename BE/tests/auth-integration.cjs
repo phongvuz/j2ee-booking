@@ -1,6 +1,7 @@
 /* Chạy bốn service thật với PostgreSQL riêng. Chỉ dùng module có sẵn của Node.js.
  * node BE/tests/auth-integration.cjs          : build + unit/API tests + integration
  * node BE/tests/auth-integration.cjs --no-build : dùng các JAR đã build
+ * --web thêm kiểm thử Next.js với bốn backend, cần npm --prefix FE/frontend run build trước.
  * PG_BIN trỏ tới thư mục chứa initdb/pg_ctl/psql nếu không nằm trong PATH.
  */
 const assert = require('node:assert/strict');
@@ -12,6 +13,7 @@ const { join, resolve } = require('node:path');
 const { token } = require('./local-auth.cjs');
 const { createGoogleFixture } = require('./google-fixture.cjs');
 const { runAuthScenarios } = require('./auth-scenarios.cjs');
+const { runWebScenarios } = require('./web-scenarios.cjs');
 
 const root = resolve(__dirname, '../..');
 const work = join(root, '.local-integration', new Date().toISOString().replace(/[:.]/g, '-'));
@@ -65,9 +67,12 @@ async function main() {
   writeFileSync(keyFile, JSON.stringify({ ...privateKey.export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' }), { mode: 0o600 });
   const google = await createGoogleFixture();
   auth = google.server;
-  const ports = { auth: await freePort(), trips: await freePort(), booking: await freePort(), employees: await freePort() };
+  const webEnabled = process.argv.includes('--web');
+  const ports = { auth: await freePort(), trips: await freePort(), booking: await freePort(), employees: await freePort(), web: webEnabled ? await freePort() : 0 };
   const base = name => `http://127.0.0.1:${ports[name]}`;
   const issuer = base('auth');
+  const frontendCallback = webEnabled ? base('web') + '/auth/callback' : google.origin + '/frontend-callback';
+  const vnpaySecret = 'local-vnpay-integration-key';
   function jwt(role, audience = ['trip-service', 'employee-service', 'booking-service']) {
     return token(privateKey, kid, role, audience, issuer);
   }
@@ -79,7 +84,7 @@ async function main() {
     TEST_DB_USERNAME: 'booking', TEST_DB_PASSWORD: '', TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: jwks,
     EMPLOYEE_JWT_ISSUER: issuer, EMPLOYEE_JWT_JWKS_URI: jwks, JWT_ISSUER: issuer, JWT_JWKS_URI: jwks, BOOKING_JWT_ISSUER: issuer, BOOKING_JWT_JWKS_URI: jwks,
     AUTH_ISSUER: issuer, AUTH_PUBLIC_URL: issuer, AUTH_KEY_FILE: keyFile,
-    AUTH_FRONTEND_CALLBACK_URL: `${google.origin}/frontend-callback`, GOOGLE_LOGIN_ENABLED: 'true',
+    AUTH_FRONTEND_CALLBACK_URL: frontendCallback, GOOGLE_LOGIN_ENABLED: 'true',
     GOOGLE_CLIENT_ID: 'google-test-client', GOOGLE_CLIENT_SECRET: 'google-test-secret',
     AUTH_GOOGLE_ISSUER: google.origin, AUTH_GOOGLE_AUTHORIZATION_URI: `${google.origin}/authorize`,
     AUTH_GOOGLE_TOKEN_URI: `${google.origin}/token`, AUTH_GOOGLE_JWK_SET_URI: `${google.origin}/keys`,
@@ -132,26 +137,33 @@ async function main() {
     if (attempt === 29) throw new Error('AuthService bootstrap did not become ready');
     await sleep(250);
   }
-  const bookingProcess = await start('booking-service', 'booking');
+  await start('booking-service', 'booking', webEnabled ? { VNPAY_TMN_CODE: 'TESTSHOP', VNPAY_HASH_SECRET: vnpaySecret,
+    VNPAY_RETURN_URL: base('web') + '/success', VNPAY_PAYMENT_URL: 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html', BOOKING_MAIL_ENABLED: 'false' } : {});
   await start('TripService', 'trips');
   await start('employee-service', 'employees', { DASHBOARD_ORDERS_STATS_URL: `${base('booking')}/api/v1/orders/stats`, DASHBOARD_BUSES_STATS_URL: `${base('trips')}/api/buses/stats` });
-  const accounts = await runAuthScenarios({ request, base, sql, google });
-  console.log('Auth: persistent signing key and password login without Google configuration');
-  const keyBefore = await request('auth', 'GET', '/.well-known/jwks.json', undefined, 200, '');
-  await new Promise(done => { authProcess.once('exit', done); authProcess.kill(); });
-  await start('AuthService', 'auth', { GOOGLE_LOGIN_ENABLED: 'false', GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' });
-  assert.deepEqual(await request('auth', 'GET', '/.well-known/jwks.json', undefined, 200, ''), keyBefore);
-  assert.equal((await request('auth', 'GET', '/api/auth/providers', undefined, 200, '')).google, false);
-  await request('auth', 'GET', `/api/auth/google/start?codeChallenge=${'a'.repeat(43)}`, undefined, 503, '');
-  await request('auth', 'GET', '/api/auth/me', undefined, 200, accounts.alice.accessToken);
-  const passwordOnly = await request('auth', 'POST', '/api/auth/login', { username: env.AUTH_ADMIN_USERNAME, password: env.AUTH_ADMIN_PASSWORD }, 200, '');
-  admin = passwordOnly.accessToken;
+  const accounts = await runAuthScenarios({ request, base, sql, google, frontendCallback });
+  if (webEnabled) {
+    const frontend = join(root, 'FE', 'frontend');
+    const log = openSync(join(work, 'next.log'), 'w');
+    const web = spawn(process.execPath, [join(frontend, 'node_modules/next/dist/bin/next'), 'start', '--hostname', '127.0.0.1', '--port', String(ports.web)], {
+      cwd: frontend, windowsHide: true, stdio: ['ignore', log, log], env: { ...process.env, APP_ORIGIN: base('web'), AUTH_SERVICE_URL: base('auth'),
+        AUTH_PUBLIC_URL: base('auth'), TRIP_SERVICE_URL: base('trips'), BOOKING_SERVICE_URL: base('booking'), EMPLOYEE_SERVICE_URL: base('employees') },
+    });
+    children.push(web);
+    for (let attempt = 0; ; attempt++) {
+      try { if ((await fetch(base('web') + '/api/auth/providers', { signal: AbortSignal.timeout(1500) })).ok) break; } catch {}
+      if (attempt === 40 || web.exitCode !== null) throw new Error('Next.js did not start, see next.log');
+      await sleep(250);
+    }
+  }
   console.log('Auth merge: customer URLs and ownership use the new Booking packages');
   const driver = await request('employees', 'POST', '/employees', { msnv: 'AUTH-DRIVER', name: 'Auth Driver', role: 'Driver', phone: '0908888888' }, 201);
   const bus = await request('trips', 'POST', '/api/buses', { busCode: 'AUTH-BUS', plateNumber: '51B-888.88', type: 'Limousine', seatCount: 22, status: 'ACTIVE' }, 201);
   const day = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
   const trip = await request('trips', 'POST', '/api/trips', { tripCode: 'AUTH-TRIP', busId: bus.id, driverId: driver.id,
     departure: 'SGN', destination: 'DLT', departureDate: day, departureTime: '08:00', endsAt: `${day}T10:00:00+07:00`, price: 300000, status: 'OPEN' }, 201);
+  if (webEnabled) await runWebScenarios({ request, base, google, vnpaySecret, trip, adminPassword: env.AUTH_ADMIN_PASSWORD,
+    bob: accounts.bob.user.id });
   const owner = randomUUID();
   await request('trips', 'PUT', `/api/trips/${trip.id}/holds/1A1`, { ownerToken: owner });
   const order = await request('booking', 'POST', '/api/v1/customer/orders', { tripId: trip.id,
@@ -162,6 +174,29 @@ async function main() {
   await request('booking', 'DELETE', `/api/v1/customer/orders/${order.id}`, undefined, 404, accounts.bob.accessToken);
   await sql(`UPDATE trips SET departure_date = CURRENT_DATE - 1 WHERE id=${trip.id}`);
   await request('booking', 'DELETE', `/api/v1/customer/orders/${order.id}`, undefined, 409, accounts.alice.accessToken);
+  await request('booking', 'DELETE', `/api/v1/orders/${order.id}`, undefined, 409, accounts.alice.accessToken);
+  const password = 'Role-test-password-123';
+  const roles = await request('auth', 'POST', '/api/auth/register', { username: 'roles-test', email: 'roles@example.test', fullName: 'Role Test', password }, 201, '');
+  const rolePath = `/api/admin/users/${roles.user.id}/role`;
+  await request('auth', 'PATCH', rolePath, { role: 'STAFF' }, 403, roles.accessToken);
+  await request('auth', 'PATCH', rolePath, { role: 'ADMIN' }, 403);
+  assert.equal((await request('auth', 'PATCH', rolePath, { role: 'STAFF' })).role, 'STAFF');
+  await request('auth', 'POST', '/api/auth/refresh', { refreshToken: roles.refreshToken }, 401, '');
+  const staff = await request('auth', 'POST', '/api/auth/login', { username: 'roles-test', password }, 200, '');
+  assert.equal(staff.user.role, 'STAFF');
+  await request('booking', 'GET', '/api/v1/orders', undefined, 200, staff.accessToken);
+  await request('trips', 'GET', '/api/buses', undefined, 403, staff.accessToken);
+  await request('auth', 'PATCH', rolePath, { role: 'CLIENT' });
+  await request('auth', 'GET', '/api/auth/me', undefined, 401, staff.accessToken);
+  console.log('Auth: persistent signing key and password login without Google configuration');
+  const keyBefore = await request('auth', 'GET', '/.well-known/jwks.json', undefined, 200, '');
+  await new Promise(done => { authProcess.once('exit', done); authProcess.kill(); });
+  await start('AuthService', 'auth', { GOOGLE_LOGIN_ENABLED: 'false', GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' });
+  assert.deepEqual(await request('auth', 'GET', '/.well-known/jwks.json', undefined, 200, ''), keyBefore);
+  assert.equal((await request('auth', 'GET', '/api/auth/providers', undefined, 200, '')).google, false);
+  await request('auth', 'GET', `/api/auth/google/start?codeChallenge=${'a'.repeat(43)}`, undefined, 503, '');
+  await request('auth', 'GET', '/api/auth/me', undefined, 200, accounts.alice.accessToken);
+  await request('auth', 'POST', '/api/auth/login', { username: env.AUTH_ADMIN_USERNAME, password: env.AUTH_ADMIN_PASSWORD }, 200, '');
   console.log(`PASS: ${checks} Auth/ownership HTTP checks; logs: ${work}`);
 }
 

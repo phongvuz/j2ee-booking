@@ -1,125 +1,113 @@
 "use client";
+
+import { useEffect, useRef, useState } from "react";
 import SeatMap from "./SeatMap";
 import BookingForm from "./BookingForm";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import generateSeats from "./seatUtils";
+import VnpayCheckoutForm from "@/components/payments/VnpayCheckoutForm";
 import { getErrorMessage, requestJson } from "@/lib/api-client";
-import { useSeatRealtime } from "@/hooks/useSeatRealtime";
-import type { BookingResult } from "@/types";
+import type { SeatState } from "@/lib/booking-api";
+import { normalizeSeat } from "@/lib/seats";
+import { formatPrice } from "@/lib/trip-display";
 
-interface SeatSelectorProps {
-  tripId: number;
-  pricePerSeat: number;
-  capacity: number;
-  bookedSeats?: string[];
-}
+type Created = { pnr: string; totalPrice: number; expiresAt: string };
 
-export default function SeatSelector({
-  tripId,
-  pricePerSeat, capacity,
-  bookedSeats = [],
-}: SeatSelectorProps) {
-  const router = useRouter();
+export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSeats = [] }: {
+  tripId: number; pricePerSeat: number; capacity: number; bookedSeats?: string[];
+}) {
+  const path = `/api/trips/${tripId}/selection`;
+  const [availability, setAvailability] = useState<SeatState[]>([]);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [connected, setConnected] = useState(false);
+  const [created, setCreated] = useState<Created | null>(null);
+  const active = useRef(false);
+  const revision = useRef(0);
 
-  const {
-    selectedSeats, remoteSeats, isConnected, isSending,
-    connectionError, viewerCount, sendError, toggleSeat: sendSeatInteraction, reconnect,
-    bookedSeats: liveBookedSeats, heldSeatNumbers, capacity: liveCapacity, getClientId,
-  } = useSeatRealtime(tripId, capacity, bookedSeats);
-  const seats = generateSeats(liveBookedSeats, liveCapacity);
-  const remoteSeatNumbers = [...new Set([...heldSeatNumbers, ...remoteSeats.map((selection) => selection.seatNumber)])];
-  const [passengerName, setPassengerName] = useState("");
-  const [passengerPhone, setPassengerPhone] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-
-  const toggleSeat = (seatNumber: string, isBooked: boolean) => {
-    if (isBooked || isSubmitting || isSending) return;
-    if (remoteSeatNumbers.includes(seatNumber) && !selectedSeats.includes(seatNumber)) return;
-    setErrorMessage("");
-    void sendSeatInteraction(seatNumber);
-  };
-
-  const handleCheckout = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage("");
-
-    if (!isConnected || isSending) {
-      setErrorMessage("Vui lòng chờ kết nối Realtime và thao tác chọn ghế hoàn tất.");
-      return;
-    }
-    if (selectedSeats.length === 0) {
-      setErrorMessage("Vui lòng chọn ít nhất 1 ghế!");
-      return;
-    }
-    if (!passengerName.trim() || !passengerPhone.trim()) {
-      setErrorMessage("Vui lòng nhập đầy đủ họ tên và số điện thoại hành khách!");
-      return;
-    }
-
+  async function sync(signal?: AbortSignal) {
+    const version = ++revision.current;
     try {
-      setIsSubmitting(true);
-      const data = await requestJson<{ success: boolean; data: BookingResult }>("/api/bookings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tripId,
-          clientId: getClientId(),
-          seats: selectedSeats,
-          fullName: passengerName.trim(),
-          phone: passengerPhone.trim(),
-        }),
-      });
-
-      // Đặt vé thành công -> Chuyển đến trang xác nhận vé thật
-      router.push(`/success?pnr=${encodeURIComponent(data.data.pnr)}`);
-    } catch (err) {
-      setErrorMessage(getErrorMessage(err));
-    } finally {
-      setIsSubmitting(false);
+      const snapshot = await requestJson<{ data: SeatState[] }>(path, { signal });
+      if (version !== revision.current || signal?.aborted) return;
+      setAvailability(snapshot.data);
+      setConnected(true);
+    } catch {
+      if (version === revision.current && !signal?.aborted) setConnected(false);
     }
-  };
+  }
 
-  const totalPrice = selectedSeats.length * pricePerSeat;
+  useEffect(() => {
+    if (created) return;
+    const abort = new AbortController();
+    const refresh = () => { if (!active.current) void sync(abort.signal); };
+    refresh();
+    // ponytail: poll the shared database snapshot. Switch to events if polling load matters.
+    const timer = setInterval(refresh, 4000);
+    return () => { abort.abort(); clearInterval(timer); };
+    // path changes only when the component changes trip.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, created]);
 
-  return (
-    <div className="flex flex-col md:flex-row gap-8">
-      <div className="w-full md:w-7/12" data-realtime-connected={isConnected}>
-        {isConnected && viewerCount !== null && (
-          <p className="mb-3 text-sm text-gray-600" role="status" aria-live="polite" data-viewer-count={viewerCount}>
-            {viewerCount} người đang xem chuyến xe
-          </p>
-        )}
-        {connectionError && (
-          <div className="mb-3 flex flex-wrap items-center gap-3" role="alert">
-            <span className="text-sm text-amber-700">{connectionError}</span>
-            {!isConnected && (
-              <button type="button" onClick={reconnect} disabled={isSending} className="text-sm text-blue-700 underline">
-                Kết nối lại
-              </button>
-            )}
-          </div>
-        )}
-        {sendError && <p role="alert" className="mb-3 text-sm text-red-700">{sendError}</p>}
-        <SeatMap
-          seats={seats}
-          selectedSeats={selectedSeats}
-          remoteSeatNumbers={remoteSeatNumbers}
-          isRealtimeEnabled
-          isSubmitting={isSubmitting || isSending || !isConnected}
-          onToggleSeat={toggleSeat}
-        />
-      </div>
-      <div className="w-full md:w-5/12">
-        <BookingForm
-          tripId={tripId} selectedSeats={selectedSeats}
-          pricePerSeat={pricePerSeat} totalPrice={totalPrice}
-          passengerName={passengerName} passengerPhone={passengerPhone}
-          isSubmitting={isSubmitting || isSending} errorMessage={errorMessage}
-          onNameChange={setPassengerName} onPhoneChange={setPassengerPhone} onSubmit={handleCheckout}
-        />
-      </div>
+  const selected = availability.filter(({ mine }) => mine);
+  const selectedSeats = selected.map(({ seat }) => normalizeSeat(seat));
+  const heldByOthers = availability.filter(({ booked, mine }) => !booked && !mine).map(({ seat }) => normalizeSeat(seat));
+  const seats = generateSeats(connected ? availability.filter(({ booked }) => booked).map(({ seat }) => seat) : bookedSeats, capacity);
+
+  async function toggle(seat: string) {
+    if (active.current) return;
+    const mine = selected.find((item) => normalizeSeat(item.seat) === seat);
+    const picked = seats.find((item) => item.id === seat);
+    if (!picked) return;
+    active.current = true;
+    ++revision.current;
+    setBusy(true);
+    setError("");
+    try {
+      await requestJson(path, { method: "POST", body: JSON.stringify({
+        seat: `${picked.floor}${picked.row}${picked.num}`, selected: !mine,
+      }) });
+    } catch (error) { setError(getErrorMessage(error)); }
+    finally { await sync(); active.current = false; setBusy(false); }
+  }
+
+  async function checkout(event: React.FormEvent) {
+    event.preventDefault();
+    if (active.current || !connected || !selected.length) return;
+    active.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await requestJson<{ data: Created }>("/api/bookings", { method: "POST",
+        body: JSON.stringify({ tripId, seats: selected.map(({ seat }) => seat), fullName: name, phone, email }),
+      });
+      setCreated(result.data);
+    } catch (error) { setError(getErrorMessage(error)); await sync(); }
+    finally { active.current = false; setBusy(false); }
+  }
+
+  if (created) return <section className="mx-auto max-w-lg rounded-xl bg-white p-6 shadow-sm">
+    <h3 className="text-xl font-bold">Đơn đang chờ thanh toán</h3>
+    <p className="mt-2">Mã đặt chỗ <strong>{created.pnr}</strong> · {formatPrice(created.totalPrice)}</p>
+    <p className="text-sm text-slate-600">Thanh toán trước {new Date(created.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}.</p>
+    <VnpayCheckoutForm defaults={{ pnr: created.pnr, phone, email }} />
+  </section>;
+
+  return <div className="flex flex-col gap-8 md:flex-row">
+    <div className="md:w-7/12">
+      {connected
+        ? <p className="mb-3 text-sm text-slate-600">Ghế được giữ tối đa 5 phút. Mỗi đơn đặt tối đa 5 ghế.</p>
+        : <p role="status" className="mb-3 text-sm text-amber-800">Đang kết nối để lấy tình trạng ghế.</p>}
+      <SeatMap seats={seats} selectedSeats={selectedSeats} remoteSeatNumbers={heldByOthers}
+        isRealtimeEnabled isSubmitting={busy || !connected} onToggleSeat={(seat) => void toggle(seat)} />
     </div>
-  );
+    <div className="md:w-5/12">
+      <BookingForm tripId={tripId} selectedSeats={selectedSeats} pricePerSeat={pricePerSeat}
+        totalPrice={selectedSeats.length * pricePerSeat} passengerName={name} passengerPhone={phone} passengerEmail={email}
+        isSubmitting={busy || !connected} errorMessage={error} onNameChange={setName} onPhoneChange={setPhone}
+        onEmailChange={setEmail} onSubmit={checkout} />
+    </div>
+  </div>;
 }

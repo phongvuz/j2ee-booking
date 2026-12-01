@@ -84,6 +84,9 @@
 					<include>V7__trip_lifecycle.sql</include>
 					<include>V8__dispatch.sql</include>
 					<include>V9__order_payment_time.sql</include>
+					<include>V10__ticket_email_body.sql</include>
+					<include>V11__authentication.sql</include>
+					<include>V12__staff_and_cancellation.sql</include>
 				</includes>
 			</testResource>
 		</testResources>

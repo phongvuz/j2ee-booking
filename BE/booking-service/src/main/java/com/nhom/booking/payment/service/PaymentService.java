@@ -21,6 +21,8 @@ import com.nhom.booking.order.mapper.OrderMapper;
 import com.nhom.booking.order.repository.OrderRepository;
 import com.nhom.booking.payment.repository.PaymentReceiptRepository;
 import com.nhom.booking.payment.repository.VnpayAttemptRepository;
+import com.nhom.booking.trip.entity.Trip;
+import com.nhom.booking.trip.repository.TripRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -49,14 +51,16 @@ public class PaymentService {
     private final OrderService orderService;
     private final OrderMapper mapper;
     private final Clock clock;
+    private final TripRepository trips;
 
     @Transactional
     public CheckoutResponse startCheckout(CheckoutRequest request, String normalizedPhone, String ipAddress) {
         String pnr = request.pnr().trim().toUpperCase(Locale.ROOT);
         Order order = orders.findByLookupForUpdate(pnr, normalizedPhone)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé với thông tin đã nhập"));
+        Trip trip = lockTrip(order);
         Instant now = clock.instant();
-        requirePayable(order, now);
+        requirePayable(order, trip, now);
         if (order.getCustomerEmail() == null) {
             if (request.email() == null || request.email().isBlank()) {
                 throw new IllegalArgumentException("Vui lòng nhập email để nhận vé.");
@@ -93,6 +97,7 @@ public class PaymentService {
 
         String receiptId = receiptId(fields);
         if (receiptId == null) return VnpayIpnResponse.ERROR;
+        Trip trip = lockTrip(order);
         Instant now = clock.instant();
         Instant paidAt = now;
         String payDate = fields.getOrDefault("vnp_PayDate", "");
@@ -103,7 +108,7 @@ public class PaymentService {
                 return VnpayIpnResponse.ERROR;
             }
         }
-        boolean seatCanBeSold = isPayable(order, now) && paidAt.isBefore(attempt.getExpiresAt())
+        boolean seatCanBeSold = isPayable(order, trip, now) && paidAt.isBefore(attempt.getExpiresAt())
                 && now.isBefore(attempt.getExpiresAt()) && order.getPaymentRevision() == attempt.getOrderRevision()
                 && pendingAmount(order) == attempt.getAmount();
         var status = seatCanBeSold ? PaymentReceipt.Status.PAID : PaymentReceipt.Status.REVIEW;
@@ -138,7 +143,11 @@ public class PaymentService {
                 || receipt.getMethod() != PaymentMethod.VNPAY || receipt.getAmount() != attempt.getAmount()) {
             return VnpayPaymentStatus.INVALID;
         }
-        return receipt.getStatus() == PaymentReceipt.Status.PAID ? VnpayPaymentStatus.PAID : VnpayPaymentStatus.REVIEW;
+        return switch (receipt.getStatus()) {
+            case PAID -> VnpayPaymentStatus.PAID;
+            case REVIEW -> VnpayPaymentStatus.REVIEW;
+            case REFUNDED -> VnpayPaymentStatus.REFUNDED;
+        };
     }
 
     private static boolean amountMatches(Map<String, String> fields, VnpayAttempt attempt) {
@@ -169,8 +178,9 @@ public class PaymentService {
         }
         Order order = orders.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng."));
+        Trip trip = lockTrip(order);
         Instant now = clock.instant();
-        requirePayable(order, now);
+        requirePayable(order, trip, now);
         receipts.save(new PaymentReceipt(newReference(), id, null, method, requireAmount(order),
                 PaymentReceipt.Status.PAID, now, now, staffSubject));
         order.setProcessedBy(staffSubject);
@@ -186,22 +196,46 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public PageResponse<PaymentReviewResponse> getReview(int page, int size) {
-        var pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)),
-                Sort.by(Sort.Direction.DESC, "receivedAt", "id"));
-        return PageResponse.from(receipts.findByStatus(PaymentReceipt.Status.REVIEW, pageable)
-                .map(receipt -> new PaymentReviewResponse(receipt.getId(), receipt.getOrderId(),
-                        receipt.getReference(), BigDecimal.valueOf(receipt.getAmount(), 2),
-                        receipt.getPaidAt(), receipt.getReceivedAt())));
+        return getLedger(page, size, PaymentReceipt.Status.REVIEW);
     }
 
-    private boolean isPayable(Order order, Instant now) {
+    @Transactional(readOnly = true)
+    public PageResponse<PaymentReviewResponse> getLedger(int page, int size, PaymentReceipt.Status status) {
+        var pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)),
+                Sort.by(Sort.Direction.DESC, "receivedAt", "id"));
+        var pageOfReceipts = status == null ? receipts.findAll(pageable) : receipts.findByStatus(status, pageable);
+        return PageResponse.from(pageOfReceipts
+                .map(receipt -> new PaymentReviewResponse(receipt.getId(), receipt.getOrderId(),
+                        receipt.getReference(), BigDecimal.valueOf(receipt.getAmount(), 2),
+                        receipt.getPaidAt(), receipt.getReceivedAt(), receipt.getMethod().name(), receipt.getStatus().name(),
+                        receipt.getRefundReference(), receipt.getResolvedAt())));
+    }
+
+    @Transactional
+    public void confirmReviewRefund(String id, String reference, String staffSubject) {
+        var receipt = receipts.findVnpayForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch VNPay."));
+        String refundReference = reference.strip();
+        if (receipt.getStatus() == PaymentReceipt.Status.REFUNDED && refundReference.equals(receipt.getRefundReference())) return;
+        if (receipt.getStatus() != PaymentReceipt.Status.REVIEW) {
+            throw new InvalidStateException("Giao dịch không còn chờ đối soát.");
+        }
+        receipt.recordReviewRefund(refundReference, clock.instant(), staffSubject);
+    }
+
+    private Trip lockTrip(Order order) {
+        return trips.findByIdForUpdate(order.getTrip().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến xe."));
+    }
+
+    private boolean isPayable(Order order, Trip trip, Instant now) {
         return order.getStatus() == OrderStatus.PENDING && !order.paymentExpiredAt(now)
-                && order.getTrip().canBookAt(now, clock.getZone())
+                && trip.canBookAt(now, clock.getZone())
                 && order.getSeats().stream().anyMatch(ticket -> ticket.getStatus() == OrderStatus.PENDING);
     }
 
-    private void requirePayable(Order order, Instant now) {
-        if (!isPayable(order, now)) throw new InvalidStateException("Đơn đã hết hạn hoặc không còn chờ thanh toán.");
+    private void requirePayable(Order order, Trip trip, Instant now) {
+        if (!isPayable(order, trip, now)) throw new InvalidStateException("Đơn đã hết hạn hoặc không còn chờ thanh toán.");
     }
 
     private long pendingAmount(Order order) {

@@ -11,7 +11,7 @@ export default async function LoginPage({ searchParams }: {
 }) {
   const { next } = await searchParams;
   const returnTo = safeAuthReturnTo(typeof next === "string" ? next : null);
-  if (returnTo === "/admin" || returnTo?.startsWith("/admin/")) redirect("/admin/login");
+  if (returnTo === "/admin" || returnTo?.startsWith("/admin/")) redirect(`/admin/login?next=${encodeURIComponent(returnTo)}`);
   const params = new URLSearchParams({ auth: "login" });
   if (returnTo) params.set("next", returnTo);
   redirect(`/?${params}`);

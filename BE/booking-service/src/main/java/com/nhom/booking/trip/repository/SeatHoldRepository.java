@@ -15,7 +15,7 @@ public class SeatHoldRepository {
     public SeatHoldRepository(JdbcClient db) { this.db = db; }
 
     /** Called under the trip lock. A failed order rolls back the removal of its holds. */
-    public void claimForBooking(long tripId, long busId, List<String> seats, UUID owner) {
+    public void claimForBooking(long tripId, long busId, List<String> seats, UUID owner, boolean requireHold) {
         int capacity = db.sql("SELECT seat_count FROM buses WHERE id = ? AND seat_layout_version = 'ABC_ROW_V1'")
                 .param(busId).query(Integer.class).optional()
                 .orElseThrow(() -> new IllegalArgumentException("Sơ đồ xe chưa được hỗ trợ."));
@@ -36,6 +36,9 @@ public class SeatHoldRepository {
                 """).param("trip", tripId).param("seats", seats).query(UUID.class).list();
         if (owners.stream().anyMatch(current -> !current.equals(owner))) {
             throw new DuplicateResourceException("Ghế đang được khách khác giữ.");
+        }
+        if (requireHold && owners.size() != seats.size()) {
+            throw new DuplicateResourceException("Lượt giữ ghế đã hết hạn. Vui lòng chọn lại ghế.");
         }
         db.sql("DELETE FROM trip_seat_holds WHERE trip_id = :trip AND seat_code IN (:seats)")
                 .param("trip", tripId).param("seats", seats).update();

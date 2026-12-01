@@ -37,7 +37,7 @@ public class SecurityConfig {
         var converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
             String role = jwt.getClaimAsString("role");
-            return List.of("ADMIN", "CLIENT").contains(role == null ? "" : role)
+            return List.of("ADMIN", "STAFF", "CLIENT").contains(role == null ? "" : role)
                     ? List.of(new SimpleGrantedAuthority("ROLE_" + role)) : List.of();
         });
         http.cors(Customizer.withDefaults())
@@ -57,7 +57,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/google/exchange").permitAll()
                         .requestMatchers("/oauth2/authorization/google", "/login/oauth2/code/google").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/auth/me", "/api/auth/google/link/start").hasAnyRole("ADMIN", "CLIENT")
+                        .requestMatchers("/api/auth/me", "/api/auth/google/link/start").hasAnyRole("ADMIN", "STAFF", "CLIENT")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
                         .authenticationEntryPoint((request, response, failure) -> {
@@ -86,7 +86,7 @@ public class SecurityConfig {
     CorsConfigurationSource authCors(@Value("${auth.allowed-origins}") String origins) {
         var config = new CorsConfiguration();
         config.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::strip).toList());
-        config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        config.setAllowedMethods(List.of("GET", "POST", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         var source = new UrlBasedCorsConfigurationSource(); source.registerCorsConfiguration("/api/**", config); return source;
     }

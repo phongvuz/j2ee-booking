@@ -9,10 +9,12 @@ interface BookingFormProps {
   totalPrice: number;
   passengerName: string;
   passengerPhone: string;
+  passengerEmail: string;
   isSubmitting: boolean;
   errorMessage: string;
   onNameChange: (value: string) => void;
   onPhoneChange: (value: string) => void;
+  onEmailChange: (value: string) => void;
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -23,10 +25,12 @@ export default function BookingForm({
   totalPrice,
   passengerName,
   passengerPhone,
+  passengerEmail,
   isSubmitting,
   errorMessage,
   onNameChange,
   onPhoneChange,
+  onEmailChange,
   onSubmit,
 }: BookingFormProps) {
   return (
@@ -61,7 +65,7 @@ export default function BookingForm({
       </div>
 
       {errorMessage && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-md text-sm">
+        <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-md text-sm">
           {errorMessage}
         </div>
       )}
@@ -73,11 +77,14 @@ export default function BookingForm({
         </h4>
         <div className="space-y-4 mb-6">
           <div>
-            <label className="block text-sm text-gray-600 mb-1">
+            <label htmlFor="passenger-name" className="block text-sm text-gray-600 mb-1">
               Họ và tên *
             </label>
             <input
+              id="passenger-name"
               type="text"
+              autoComplete="name"
+              maxLength={150}
               required
               value={passengerName}
               onChange={(e) => onNameChange(e.target.value)}
@@ -87,11 +94,14 @@ export default function BookingForm({
             />
           </div>
           <div>
-            <label className="block text-sm text-gray-600 mb-1">
+            <label htmlFor="passenger-phone" className="block text-sm text-gray-600 mb-1">
               Số điện thoại *
             </label>
             <input
+              id="passenger-phone"
               type="tel"
+              autoComplete="tel"
+              maxLength={12}
               required
               value={passengerPhone}
               onChange={(e) => onPhoneChange(e.target.value)}
@@ -100,6 +110,11 @@ export default function BookingForm({
               placeholder="Ví dụ: 0901234567"
             />
           </div>
+          <label className="block text-sm text-gray-600">Email nhận vé *
+            <input type="email" required autoComplete="email" maxLength={254} value={passengerEmail}
+              onChange={(event) => onEmailChange(event.target.value)} disabled={isSubmitting}
+              className="mt-1 w-full rounded border border-gray-300 p-2" />
+          </label>
         </div>
 
         <button

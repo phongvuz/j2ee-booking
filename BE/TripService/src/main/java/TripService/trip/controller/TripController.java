@@ -13,8 +13,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.time.LocalDate;
+import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -72,9 +74,16 @@ public class TripController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate,
             @RequestParam(required = false) @Positive Long busId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return tripService.search(departure, destination, departureDate, busId, page, size);
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) @Size(max = 100) String keyword) {
+        return tripService.search(departure, destination, departureDate, busId, page, size, keyword);
     }
+
+    @GetMapping("/locations")
+    public List<String> locations() { return tripService.locations(); }
+
+    @GetMapping("/stats")
+    public TripService.TripTotals totals() { return tripService.totals(); }
 
     @PutMapping("/{id}")
     public TripResponse update(@PathVariable @Positive Long id, @Valid @RequestBody TripRequest request) {

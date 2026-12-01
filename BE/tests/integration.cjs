@@ -376,6 +376,28 @@ async function main() {
     assert.ok(ticketMails[0].includes(part), `Missing ticket detail in email: ${part}`);
   }
 
+  console.log('Khôi phục không giành ghế đang giữ; hủy chuyến ngừng bán trước khi xử lý đơn');
+  const closing = await create(form('CLOSING-TEST', b2, d2, '17:00', '18:00', 'OPEN'));
+  const reservation = { ...orderBody, tripId: closing.id, seats: ['1A1'], holdOwnerToken: undefined };
+  const previous = await request('booking', 'POST', '/api/v1/orders', reservation, 201, '');
+  const ticketPath = `/api/v1/orders/${previous.id}/tickets/${previous.tickets[0].id}`;
+  await request('booking', 'DELETE', ticketPath);
+  const closingHold = `/api/trips/${closing.id}/holds/1A1`;
+  const holdOwner = randomUUID();
+  await request('trips', 'PUT', closingHold, { ownerToken: holdOwner }, 200, '');
+  await request('booking', 'POST', `${ticketPath}/restore`, undefined, 409);
+  await request('booking', 'POST', '/api/v1/orders', { ...reservation, seats: ['1B1'], holdOwnerToken: holdOwner, requireHold: true }, 409, '');
+  const active = await request('booking', 'POST', '/api/v1/orders', { ...reservation, seats: ['1B1'] }, 201, '');
+  await change(closing.id, 'CANCELLING');
+  await request('trips', 'GET', `/api/public/trips/${closing.id}`, undefined, 404, '');
+  await request('trips', 'PUT', closingHold, { ownerToken: randomUUID() }, 409, '');
+  assert.equal(await sql(`SELECT COUNT(*) FROM trip_seat_holds WHERE trip_id = ${closing.id}`), '0');
+  await request('booking', 'POST', '/api/v1/orders', reservation, 400, '');
+  await request('booking', 'POST', `/api/v1/orders/${active.id}/counter-payments`, { method: 'CASH' }, 409);
+  await change(closing.id, 'CANCELLED', 409);
+  await request('booking', 'DELETE', `/api/v1/orders/${active.id}`, undefined, 204);
+  await change(closing.id, 'CANCELLED');
+
   await run('node', [join(__dirname, '../employee-service/tests/dashboard-api-smoke.cjs')], {
     env: { ...env, EMPLOYEE_TEST_ADMIN_TOKEN: admin, EMPLOYEE_TEST_STAFF_TOKEN: jwt('STAFF'), EMPLOYEE_TEST_CLIENT_TOKEN: jwt('CLIENT') },
     stdio: 'inherit',

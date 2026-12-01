@@ -1,5 +1,6 @@
 import { FiArrowRight } from "react-icons/fi";
 import Link from "next/link";
+import CancelBooking from "./CancelBooking";
 
 const statuses: Record<string, { label: string; className: string }> = {
   PENDING: { label: "Chờ thanh toán", className: "bg-amber-100 text-amber-800" },
@@ -21,7 +22,7 @@ interface BookingHistoryItem {
   trip: { id: number; from: string; to: string; time: Date };
 }
 
-export default function BookingHistory({ bookings }: { bookings: BookingHistoryItem[] }) {
+export default function BookingHistory({ bookings, now }: { bookings: BookingHistoryItem[]; now: number }) {
   return <div className="mx-auto max-w-4xl px-4 py-10">
     <h1 className="text-3xl font-bold text-gray-900">Lịch sử đặt vé</h1>
     <p className="mt-2 mb-8 text-gray-500">Xem lại các vé đã đặt của bạn, từ mới nhất đến cũ nhất. Thời gian hiển thị theo giờ Việt Nam.</p>
@@ -48,9 +49,10 @@ export default function BookingHistory({ bookings }: { bookings: BookingHistoryI
             <span className="text-sm text-gray-500">Tổng tiền</span>
             <span className="text-xl font-bold text-brand-primary">{moneyFormat.format(booking.totalPrice)}</span>
           </div>
-          {booking.pnr && <Link href={`/success?pnr=${encodeURIComponent(booking.pnr)}`} className="mt-4 inline-block text-sm font-semibold text-blue-700 underline">
-            {booking.status === "PENDING" ? "Xem vé và thanh toán" : "Xem lượt đặt chỗ"}
+          {booking.pnr && booking.status === "PENDING" && <Link href={`/payment?pnr=${encodeURIComponent(booking.pnr)}`} className="mt-4 inline-block text-sm font-semibold text-blue-700 underline">
+            Thanh toán
           </Link>}
+          {booking.status !== "CANCELLED" && booking.trip.time.getTime() > now && <CancelBooking id={booking.id} />}
         </li>;
       })}
     </ul>}

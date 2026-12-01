@@ -1,5 +1,6 @@
 package com.booking.employee.employee.dto;
 
+import com.booking.employee.employee.entity.EmployeeStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
@@ -16,7 +17,8 @@ public record EmployeeRequest(
         @Pattern(regexp = "[^\\x00]{0,50}", message = "tối đa 50 ký tự và không được chứa ký tự NUL.") String role,
         @NotBlank(message = "phải có nội dung.")
         @Pattern(regexp = "[^\\x00]{0,20}", message = "tối đa 20 ký tự và không được chứa ký tự NUL.") String phone,
-        String email, String department, String avatar, String identityCard, String address, LocalDate startDate) {
+        String email, String department, String avatar, String identityCard, String address, LocalDate startDate,
+        EmployeeStatus status) {
 
     public EmployeeRequest {
         msnv = trim(msnv);

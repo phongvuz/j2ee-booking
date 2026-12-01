@@ -39,6 +39,10 @@ public class User {
 
     public void verifyEmail() { emailVerified = true; }
     public void invalidateTokens() { tokenVersion++; }
+    public void changeRole(Role role) {
+        this.role = role;
+        invalidateTokens();
+    }
     public Long getId() { return id; }
     public String getUsername() { return username; }
     public String getEmail() { return email; }

@@ -1,5 +1,6 @@
 import { FiSearch } from "react-icons/fi";
 import type { TripSearchOption } from "@/types";
+import { resolveLocationName } from "@/lib/trip-display";
 
 export default function SearchWidget({ options }: { options: TripSearchOption[] }) {
   const origins = [...new Set(options.map((option) => option.from))];
@@ -24,7 +25,7 @@ export default function SearchWidget({ options }: { options: TripSearchOption[] 
             >
               <option value="">Tất cả điểm đi</option>
               {origins.map((location) => (
-                <option key={location} value={location}>{location}</option>
+                <option key={location} value={location}>{resolveLocationName(location)}</option>
               ))}
             </select>
           </div>
@@ -45,7 +46,7 @@ export default function SearchWidget({ options }: { options: TripSearchOption[] 
             >
               <option value="">Tất cả điểm đến</option>
               {destinations.map((location) => (
-                <option key={location} value={location}>{location}</option>
+                <option key={location} value={location}>{resolveLocationName(location)}</option>
               ))}
             </select>
           </div>

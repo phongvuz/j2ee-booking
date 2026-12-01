@@ -39,7 +39,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/public/trips", "/api/public/trips/{id}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/public/trips", "/api/public/trips/{id}",
+                                "/api/public/trips/{id}/availability").permitAll()
+                        .requestMatchers(HttpMethod.PUT, "/api/trips/{id}/holds/{seat}").permitAll()
+                        .requestMatchers(HttpMethod.DELETE, "/api/trips/{id}/holds/{seat}").permitAll()
                         .requestMatchers("/api/trips", "/api/trips/**", "/api/buses", "/api/buses/**").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2

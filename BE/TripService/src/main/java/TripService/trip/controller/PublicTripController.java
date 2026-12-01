@@ -3,11 +3,13 @@ package TripService.trip.controller;
 import TripService.common.dto.PageResponse;
 import TripService.trip.dto.PublicTripResponse;
 import TripService.trip.service.PublicTripService;
+import TripService.trip.service.SeatHoldService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicTripController {
 
     private final PublicTripService trips;
+    private final SeatHoldService holds;
 
-    public PublicTripController(PublicTripService trips) {
+    public PublicTripController(PublicTripService trips, SeatHoldService holds) {
         this.trips = trips;
+        this.holds = holds;
     }
 
     @GetMapping
@@ -40,5 +44,11 @@ public class PublicTripController {
     @GetMapping("/{id}")
     public PublicTripResponse getById(@PathVariable @Positive long id) {
         return trips.getById(id);
+    }
+
+    @GetMapping("/{id}/availability")
+    public List<SeatHoldService.SeatState> availability(@PathVariable @Positive long id,
+            @RequestParam(required = false) UUID owner) {
+        return holds.availability(id, owner);
     }
 }

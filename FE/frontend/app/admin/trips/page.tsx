@@ -1,7 +1,5 @@
 "use client";
 
-import { TableSort } from "@/components/admin/TableSort";
-import { tripSortOptions } from "@/lib/admin-table-sort";
 
 import { FiAlertTriangle, FiPlus } from "react-icons/fi";
 import { useEffect, useState } from "react";
@@ -34,8 +32,6 @@ export default function AdminTripsPage() {
     setPage,
     setLimit,
     resetFilters,
-    sort,
-    setSort,
     refresh,
     createTrip,
     updateTrip,
@@ -185,7 +181,6 @@ export default function AdminTripsPage() {
         />
 
         {/* Table */}
-        <TableSort value={sort} options={tripSortOptions} onChange={setSort} />
 
         <TripTable
           trips={trips}

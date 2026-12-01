@@ -66,6 +66,10 @@ public class EmployeeService {
     public EmployeeResponse create(EmployeeRequest request) {
         request.validate();
         var employee = new Employee(request.msnv(), request.name(), request.role(), request.phone());
+        if (request.status() == EmployeeStatus.RESIGNED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể tạo nhân viên đã nghỉ việc.");
+        }
+        if (request.status() != null) employee.updateWorkStatus(request.status());
         applyDetails(employee, request);
         return mapper.toResponse(save(employee));
     }
@@ -74,7 +78,15 @@ public class EmployeeService {
     public EmployeeResponse update(Long id, EmployeeRequest request) {
         request.validate();
         Employee employee = findForUpdate(id);
-        if (!driverRole(request.role())) requireUnassigned(id);
+        EmployeeStatus status = request.status();
+        if (!driverRole(request.role()) || status == EmployeeStatus.ON_LEAVE || status == EmployeeStatus.RESIGNED) requireUnassigned(id);
+        if (status != null && status != employee.getStatus()) {
+            if (employee.getStatus() == EmployeeStatus.RESIGNED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Nhân viên đã nghỉ việc.");
+            }
+            if (status == EmployeeStatus.RESIGNED) employee.resign();
+            else employee.updateWorkStatus(status);
+        }
         applyDetails(employee, request);
         employee.updateProfile(request.msnv(), request.name(), request.role(), request.phone());
         return mapper.toResponse(save(employee));

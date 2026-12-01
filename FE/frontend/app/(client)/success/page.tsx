@@ -43,6 +43,11 @@ export default async function SuccessPage({ searchParams }: {
           message = "Hệ thống đã ghi nhận giao dịch. Liên hệ nhà xe để kiểm tra trước khi thanh toán lại.";
           canOpenCheckout = false;
           break;
+        case "REFUNDED":
+          title = "Giao dịch đã được hoàn tiền";
+          message = "Nhà xe đã ghi nhận hoàn tiền cho giao dịch này.";
+          canOpenCheckout = false;
+          break;
         case "FAILED":
           title = "Giao dịch chưa thành công";
           message = "Có thể thử lại nếu đơn vé vẫn còn hạn thanh toán.";

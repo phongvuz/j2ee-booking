@@ -38,12 +38,13 @@ volume `auth_keys`; không xóa volume khi chỉ nâng phiên bản ứng dụng
 | POST | `/api/auth/login` | Công khai | Đăng nhập bằng username hoặc email + mật khẩu |
 | POST | `/api/auth/refresh` | Có refresh token | Xoay vòng refresh token, trả bộ token mới |
 | POST | `/api/auth/logout` | Có refresh token | Thu hồi family của phiên đó, 204; gọi lại an toàn |
-| GET | `/api/auth/me` | JWT ADMIN/CLIENT | Hồ sơ của chính người đăng nhập |
+| GET | `/api/auth/me` | JWT ADMIN/STAFF/CLIENT | Hồ sơ của chính người đăng nhập |
 | GET | `/api/auth/providers` | Công khai | Cách đăng nhập đang bật |
 | GET | `/api/auth/google/start?codeChallenge=...` | Công khai | Bắt đầu đăng nhập Google |
 | POST | `/api/auth/google/exchange` | Có code + verifier | Đổi mã một lần lấy bộ token |
 | POST | `/api/auth/google/link/start` | JWT + mật khẩu hiện tại | Bắt đầu liên kết Google với tài khoản mật khẩu |
 | GET | `/api/admin/users?page=0&size=20` | ADMIN | Hồ sơ phân trang; không có hash/token |
+| PATCH | `/api/admin/users/{id}/role` | ADMIN | Đổi CLIENT ↔ STAFF và thu hồi refresh token |
 | GET | `/.well-known/jwks.json` | Công khai | Chỉ khóa công khai |
 | GET | `/api/auth/health` | Công khai | Kiểm tra service |
 
@@ -88,7 +89,7 @@ Các session đăng nhập khác có family riêng. Không trả refresh token/p
 hồ sơ hoặc JWKS. BFF nên giữ token ở server hoặc cookie HttpOnly phù hợp; không đưa
 token vào URL, localStorage hay biến `NEXT_PUBLIC_*`.
 
-`family` là chuỗi refresh token thuộc cùng một lần đăng nhập. Quyền ADMIN/CLIENT của
+`family` là chuỗi refresh token thuộc cùng một lần đăng nhập. Quyền ADMIN/STAFF/CLIENT của
 tài khoản khác với chức vụ Driver/Tài xế trong hồ sơ Employee; chức vụ không tự cấp quyền API.
 
 ## Cấu hình đăng nhập Google
@@ -126,9 +127,7 @@ Luồng để FE/BFF ghép:
 5. BFF POST `/api/auth/google/exchange` với `{"code":"...","codeVerifier":"..."}`;
    lưu bộ token nhận được và xóa verifier. Mã đã dùng/đã hết hạn/sai verifier trả 401.
 
-HttpSession chỉ tồn tại tạm cho lượt Google, rồi bị xóa sau callback. Cookie không đủ
-quyền gọi `/api/auth/me`. Frontend callback phải được BFF triển khai khi chuyển FE;
-AuthService không tự sửa hai bản FE/Prisma trong repo.
+HttpSession chỉ tồn tại tạm cho lượt Google, rồi bị xóa sau callback. Next.js xử lý `/auth/callback` và giữ token trong cookie HttpOnly.
 
 ## Liên kết hai cách đăng nhập
 

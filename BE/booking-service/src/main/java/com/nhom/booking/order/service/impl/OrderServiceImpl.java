@@ -193,7 +193,7 @@ public class OrderServiceImpl implements OrderService {
         if (!takenSeats.isEmpty()) {
             throw new DuplicateResourceException("Ghế đã có người đặt: " + String.join(", ", takenSeats));
         }
-        seatHoldRepository.claimForBooking(trip.getId(), trip.getBusId(), seatCodes, request.getHoldOwnerToken());
+        seatHoldRepository.claimForBooking(trip.getId(), trip.getBusId(), seatCodes, request.getHoldOwnerToken(), request.isRequireHold());
 
         Order order = new Order();
         order.setPnrCode(generateUniquePnr());
@@ -257,7 +257,11 @@ public class OrderServiceImpl implements OrderService {
             throw new InvalidStateException("Đơn đã được hủy trước đó");
         }
         var activeTickets = order.getSeats().stream().filter(ticket -> ticket.getStatus() != OrderStatus.CANCELLED).toList();
-        cancelAndReleaseSeats(order, activeTickets, staffSubject);
+        Trip trip = lockTrip(order);
+        if (ownerId != null && !trip.canBookAt(clock.instant(), clock.getZone())) {
+            throw new InvalidStateException("Chỉ có thể tự hủy vé trước giờ xuất bến của chuyến đang mở bán.");
+        }
+        cancelAndReleaseSeats(order, trip, activeTickets, staffSubject);
     }
 
     @Override
@@ -268,7 +272,7 @@ public class OrderServiceImpl implements OrderService {
         if (ticket.getStatus() == OrderStatus.CANCELLED) {
             throw new InvalidStateException("Vé đã được hủy trước đó.");
         }
-        cancelAndReleaseSeats(order, List.of(ticket), staffSubject);
+        cancelAndReleaseSeats(order, lockTrip(order), List.of(ticket), staffSubject);
         orderRepository.flush();
         return orderMapper.toDTO(order);
     }
@@ -293,6 +297,7 @@ public class OrderServiceImpl implements OrderService {
         if (trip.getEmptySeats() < 1 || !orderSeatRepository.findTakenSeatCodes(trip.getId(), List.of(ticket.getSeatCode())).isEmpty()) {
             throw new DuplicateResourceException("Ghế không còn trống.");
         }
+        seatHoldRepository.claimForBooking(trip.getId(), trip.getBusId(), List.of(ticket.getSeatCode()), null, false);
 
         OrderStatus nextStatus = cancellation.getRefundedAt() == null ? cancellation.getPreviousStatus() : OrderStatus.PENDING;
         ticket.setStatus(nextStatus);
@@ -345,7 +350,7 @@ public class OrderServiceImpl implements OrderService {
             // đọc lại sau khi khóa: nếu vừa được thanh toán hoặc hủy thì bỏ qua
             if (order.getStatus() == OrderStatus.PENDING && order.paymentExpiredAt(clock.instant())) {
                 var pendingTickets = order.getSeats().stream().filter(ticket -> ticket.getStatus() == OrderStatus.PENDING).toList();
-                cancelAndReleaseSeats(order, pendingTickets, null);
+                cancelAndReleaseSeats(order, lockTrip(order), pendingTickets, null);
             }
         });
     }
@@ -391,8 +396,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến xe với id: " + tripId));
     }
 
-    private void cancelAndReleaseSeats(Order order, List<OrderSeat> tickets, String staffSubject) {
-        Trip trip = lockTrip(order);
+    private void cancelAndReleaseSeats(Order order, Trip trip, List<OrderSeat> tickets, String staffSubject) {
         Instant now = clock.instant();
         for (OrderSeat ticket : tickets) {
             ticket.cancel(now, staffSubject);

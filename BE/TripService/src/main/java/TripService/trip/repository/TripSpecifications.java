@@ -33,4 +33,16 @@ public final class TripSpecifications {
             return builder.and(predicates.toArray(Predicate[]::new));
         };
     }
+
+    public static Specification<Trip> keyword(String keyword) {
+        return (trip, query, cb) -> {
+            if (keyword == null || keyword.isBlank()) return cb.conjunction();
+            String match = "%" + keyword.strip().toLowerCase(Locale.ROOT)
+                    .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            return cb.or(cb.like(cb.lower(trip.get("tripCode")), match, '!'),
+                    cb.like(cb.lower(trip.get("departure")), match, '!'),
+                    cb.like(cb.lower(trip.get("destination")), match, '!'),
+                    cb.like(cb.lower(trip.get("bus").get("plateNumber")), match, '!'));
+        };
+    }
 }

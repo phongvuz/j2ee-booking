@@ -7,8 +7,10 @@ import { authModalUrl, safeAuthReturnTo, type AuthMode } from "@/lib/auth-naviga
 import LoginForm from "./LoginForm";
 import RegisterForm from "./RegisterForm";
 
-function AuthDialog({ mode, onClose, onSwitch, onLogin }: {
+function AuthDialog({ mode, onClose, onSwitch, onLogin, googleUrl, authError }: {
   mode: AuthMode;
+  googleUrl?: string;
+  authError?: string;
   onClose: () => void;
   onSwitch: (mode: AuthMode) => void;
   onLogin: (redirectTo: string) => void;
@@ -79,29 +81,36 @@ function AuthDialog({ mode, onClose, onSwitch, onLogin }: {
             {isLogin ? "Chào mừng bạn trở lại. Tiếp tục hành trình cùng NOMAD." : "Tạo tài khoản để đặt vé và quản lý chuyến đi dễ dàng."}
           </p>
         </div>
-        <p className="mt-3 text-sm text-slate-600">Xác thực đang chờ kết nối backend.</p>
-        <fieldset disabled>
-          {isLogin ? <LoginForm onSuccess={onLogin} onRegister={() => onSwitch("register")} /> : <RegisterForm onSuccess={onLogin} onLogin={() => onSwitch("login")} />}
-        </fieldset>
+        {authError && <p role="alert" className="mt-3 text-sm text-red-700">{authError}</p>}
+        {isLogin ? <>
+          <LoginForm onSuccess={onLogin} onRegister={() => onSwitch("register")} />
+          {googleUrl && <a href={googleUrl} className="mt-4 block rounded-xl border border-slate-300 py-3 text-center font-semibold hover:bg-slate-50">Đăng nhập bằng Google</a>}
+        </> : <RegisterForm onSuccess={onLogin} onLogin={() => onSwitch("login")} />}
       </div>
     </dialog>
   );
 }
 
-export default function AuthModal() {
+export default function AuthModal({ google }: { google: boolean }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const mode = searchParams.get("auth");
   if (mode !== "login" && mode !== "register") return null;
 
   const cleanUrl = () => `${authModalUrl(pathname, searchParams.toString(), null)}${window.location.hash}`;
+  const next = safeAuthReturnTo(searchParams.get("next")) ?? authModalUrl(pathname, searchParams.toString(), null);
+  const oauthError = searchParams.get("authError");
   return <AuthDialog
     key={mode}
+    googleUrl={google ? `/api/auth/google/start?next=${encodeURIComponent(next)}` : undefined}
+    authError={oauthError === "account_link_required" ? "Email đã có tài khoản. Hãy đăng nhập bằng mật khẩu rồi liên kết Google trong Hồ sơ."
+      : oauthError === "unavailable" ? "Đăng nhập Google chưa được cấu hình."
+      : oauthError ? "Không thể đăng nhập Google. Vui lòng thử lại." : undefined}
     mode={mode}
     onClose={() => window.history.replaceState(null, "", cleanUrl())}
     onSwitch={(nextMode) => window.history.replaceState(null, "", `${authModalUrl(pathname, searchParams.toString(), nextMode)}${window.location.hash}`)}
     onLogin={(redirectTo) => {
-      const destination = redirectTo === "/admin" ? "/admin" : safeAuthReturnTo(searchParams.get("next"));
+      const destination = redirectTo.startsWith("/admin") ? redirectTo : safeAuthReturnTo(searchParams.get("next"));
       // Reload the destination so shared layouts and prefetched pages use the new session cookie.
       window.location.replace(destination ?? cleanUrl());
     }}

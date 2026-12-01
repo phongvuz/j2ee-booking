@@ -5,7 +5,7 @@ import { FiArrowRight, FiX } from "react-icons/fi";
 import type { TripAdminItem } from "@/types/trip";
 import { formatPrice, formatTripTime } from "@/lib/trip-display";
 import { tripStatusLabels } from "@/lib/trip-status";
-import { paymentStatusLabels } from "@/lib/booking-money";
+import Link from "next/link";
 
 interface TripDetailModalProps {
   isOpen: boolean;
@@ -23,8 +23,6 @@ export function TripDetailModal({
   if (!isOpen || !trip) return null;
 
   const timeInfo = formatTripTime(trip.time);
-
-  const activeBookings = trip.bookings.filter((booking) => booking.status !== "CANCELLED");
 
   function handleEdit() {
     if (!trip) return;
@@ -86,56 +84,16 @@ export function TripDetailModal({
             <div>
               <span className="text-[11px] text-gray-500 block">Lấp đầy</span>
               <span className="font-extrabold text-sm text-purple-700">
-                {trip.occupancyRate}%
+                {trip.occupancyRate.toFixed(1)}%
               </span>
             </div>
           </div>
           <p className="text-xs text-gray-600">{tripStatusLabels[trip.status]} · Xe {trip.busPlate || "chưa phân công"} · Tài xế {trip.driverName || "chưa phân công"}</p>
           {trip.endsAt && <p className="text-xs text-gray-600">Kết thúc dự kiến: {new Date(trip.endsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p>}
 
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-bold text-gray-900 text-xs uppercase tracking-wider">
-                Danh sách hành khách đã đặt chỗ ({activeBookings.length} vé)
-              </span>
-            </div>
-
-            {activeBookings.length === 0 ? (
-              <div className="text-center py-8 bg-gray-50 rounded-xl border border-dashed border-gray-300 text-gray-400">
-                Chưa có khách đặt vé cho chuyến xe này
-              </div>
-            ) : (
-              <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden max-h-48 overflow-y-auto">
-                {activeBookings.map((booking) => (
-                  <div key={booking.id} className="p-3 flex items-center justify-between bg-white hover:bg-gray-50">
-                    <div className="flex items-center gap-3">
-                      <span className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 font-extrabold flex items-center justify-center text-xs">
-                        {booking.seatNumber}
-                      </span>
-                      <div>
-                        <p className="font-bold text-gray-900 text-xs">{booking.userName}</p>
-                        <p className="text-[11px] text-gray-400">{booking.userPhone}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-bold text-gray-900 text-xs block">
-                        {formatPrice(booking.totalPrice)}
-                      </span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          booking.status === "CONFIRMED"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
-                      >
-                        {paymentStatusLabels[booking.paymentStatus]}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <Link href={`/admin/orders?tripId=${trip.id}`} className="inline-block font-semibold text-brand-primary underline">
+            Xem đơn vé của chuyến ({trip.bookedSeatsCount} ghế)
+          </Link>
         </div>
 
         <div className="p-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-2">

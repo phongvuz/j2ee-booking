@@ -76,7 +76,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, ORDERS + "/{id}/tickets/{ticketId}").hasRole("STAFF")
                         .requestMatchers(HttpMethod.POST, ORDERS + "/{id}/tickets/{ticketId}/restore").hasRole("STAFF")
                         .requestMatchers(HttpMethod.PUT, ORDERS + "/{id}/tickets/{ticketId}/refunds/{cancellationId}").hasRole("STAFF")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/review").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/review", "/api/v1/payments/ledger").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/payments/review/{id}/refund").hasRole("STAFF")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();

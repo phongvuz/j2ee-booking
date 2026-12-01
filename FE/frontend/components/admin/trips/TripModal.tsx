@@ -206,12 +206,13 @@ export function TripModal({
               {statusOptions.map((status) => <option key={status} value={status}>{tripStatusLabels[status]}</option>)}
             </select>
             <p className="mt-1 text-xs text-gray-500">Mở bán cần xe đang hoạt động, tài xế đang làm việc và khoảng giờ không trùng lịch.</p>
+            {status === "CANCELLING" && <p className="text-xs text-amber-800">Ngừng bán và nhả ghế đang giữ. Xử lý vé và hoàn tiền trong Quản lý Đơn hàng trước khi chốt hủy.</p>}
             {errors.status && <p className="text-xs text-rose-600">{errors.status}</p>}
           </div>
           {dispatch.error && <p role="alert" className="text-xs text-rose-600">{dispatch.error} <button type="button" onClick={dispatch.refresh} className="underline">Tải lại</button></p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold">Tài xế
-              <select value={driverId} disabled={isSubmitting || dispatch.loading || Boolean(dispatch.error) || ["DEPARTED", "COMPLETED", "CANCELLED"].includes(initialData?.status ?? "")} onChange={(event) => setDriverId(event.target.value)} className="mt-1 w-full rounded border border-gray-300 p-2">
+              <select value={driverId} disabled={isSubmitting || dispatch.loading || Boolean(dispatch.error) || ["DEPARTED", "COMPLETED", "CANCELLING", "CANCELLED"].includes(initialData?.status ?? "")} onChange={(event) => setDriverId(event.target.value)} className="mt-1 w-full rounded border border-gray-300 p-2">
                 <option value="">Chưa phân công</option>
                 {driverId && !dispatch.data.drivers.some((driver) => driver.id === driverId) && <option value={driverId} disabled>{driverId} · {initialData?.driverName || "Tài xế hiện tại"}</option>}
                 {dispatch.data.drivers.map((driver) => <option key={driver.id} value={driver.id} disabled={!driver.available}>{driver.id} · {driver.name} · {dispatch.loading || dispatch.error ? "Chưa kiểm tra lịch" : driver.reason}</option>)}

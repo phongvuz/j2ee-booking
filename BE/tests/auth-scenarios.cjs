@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomBytes, createHash, createPublicKey, verify } = require('node:crypto');
 
-async function runAuthScenarios({ request, base, sql, google }) {
+async function runAuthScenarios({ request, base, sql, google, frontendCallback = google.origin + "/frontend-callback" }) {
   const password = 'Correct-password-123';
   const register = (username, email, extra = {}) => request('auth', 'POST', '/api/auth/register', {
     username, email, fullName: `Khách ${username}`, password, ...extra,
@@ -85,7 +85,7 @@ async function runAuthScenarios({ request, base, sql, google }) {
       if (badState && url.startsWith(base('auth') + '/login/oauth2/code/google')) {
         const changed = new URL(url); changed.searchParams.set('state', 'forged-state'); url = changed.toString();
       }
-      if (url.startsWith(google.origin + '/frontend-callback')) {
+      if (url.startsWith(frontendCallback)) {
         const result = new URL(url).searchParams;
         assert.equal(result.get('access_token'), null);
         const anonymous = await fetch(base('auth') + '/api/auth/me', { headers: { Cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') } });

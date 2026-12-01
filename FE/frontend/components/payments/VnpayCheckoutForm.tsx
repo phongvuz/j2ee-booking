@@ -5,7 +5,7 @@ import { getErrorMessage, requestJson } from "@/lib/api-client";
 
 const inputClass = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-brand-primary";
 
-export default function VnpayCheckoutForm() {
+export default function VnpayCheckoutForm({ defaults }: { defaults?: { pnr?: string; phone?: string; email?: string } }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -35,13 +35,13 @@ export default function VnpayCheckoutForm() {
   return <form method="post" onSubmit={pay} aria-busy={pending} className="mt-6">
     <fieldset disabled={pending} className="space-y-4">
       <label className="block text-sm font-semibold">Mã đặt chỗ (PNR)
-        <input name="pnr" required maxLength={30} autoComplete="off" className={inputClass} />
+        <input name="pnr" defaultValue={defaults?.pnr} required maxLength={30} autoComplete="off" className={inputClass} />
       </label>
       <label className="block text-sm font-semibold">Số điện thoại đặt vé
-        <input name="phone" type="tel" required maxLength={12} autoComplete="tel" className={inputClass} />
+        <input name="phone" defaultValue={defaults?.phone} type="tel" required maxLength={12} autoComplete="tel" className={inputClass} />
       </label>
       <label className="block text-sm font-semibold">Email nhận vé
-        <input name="email" type="email" maxLength={254} autoComplete="email"
+        <input name="email" defaultValue={defaults?.email} type="email" maxLength={254} autoComplete="email"
           aria-describedby="vnpay-email-note" className={inputClass} />
       </label>
       <p id="vnpay-email-note" className="text-sm text-slate-600">Có thể bỏ trống nếu đơn đã có email.</p>

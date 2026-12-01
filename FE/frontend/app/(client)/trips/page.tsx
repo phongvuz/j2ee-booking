@@ -4,6 +4,7 @@ import { resolveLocationName } from "@/lib/trip-display";
 import Link from "next/link";
 import TripListWithFilter from "@/components/trips/TripFilter";
 import { parsePublicTripFilters } from "@/lib/public-trip-search";
+import { publicTripCard, publicTrips } from "@/lib/booking-api";
 
 
 export default async function TripsPage({
@@ -12,6 +13,7 @@ export default async function TripsPage({
   searchParams: Promise<TripSearchParams>;
 }) {
   const filters = parsePublicTripFilters(await searchParams);
+  const trips = await publicTrips(filters);
   const fromQuery = filters.from;
   const toQuery = filters.to;
 
@@ -46,8 +48,8 @@ export default async function TripsPage({
           </Link>
         </div>
 
-        <TripListWithFilter initialTrips={[]} filters={filters} pagination={{ page: 1, limit: 20, total: 0, totalPages: 0 }}
-          emptyMessage="Dữ liệu chuyến xe chưa được kết nối." />
+        <TripListWithFilter initialTrips={trips.content.map(publicTripCard)} filters={filters}
+          pagination={{ page: trips.page + 1, limit: trips.size, total: trips.totalElements, totalPages: trips.totalPages }} />
       </div>
     </div>
   );

@@ -194,7 +194,7 @@ export default function Lookup() {
                       {formatPrice(booking.totalPrice)}
                     </span>
                   </div>
-                  {booking.status === "PENDING" && <Link href={"/success?pnr=" + encodeURIComponent(pnrCode)} className="mt-3 inline-block font-semibold text-blue-700 underline">
+                  {booking.status === "PENDING" && <Link href={"/payment?pnr=" + encodeURIComponent(pnrCode)} className="mt-3 inline-block font-semibold text-blue-700 underline">
                     Xem thông tin thanh toán
                   </Link>}
                 </div>

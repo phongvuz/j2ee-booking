@@ -93,6 +93,7 @@ public class TripServiceImpl implements TripService {
         LocalDateTime now = LocalDateTime.now(clock);
         switch (next) {
             case DRAFT, CANCELLED -> sales(trip).requireClosable();
+            case CANCELLING -> salesRepository.releaseHolds(trip.getId());
             case OPEN -> {
                 findActiveBusForUpdate(trip.getBus().getId());
                 if (!departure.isAfter(now) || trip.getEmptySeats() <= 0) {
@@ -115,11 +116,24 @@ public class TripServiceImpl implements TripService {
 
     @Override
     public PageResponse<TripResponse> search(String departure, String destination, LocalDate date,
-            Long busId, int page, int size) {
+            Long busId, int page, int size, String keyword) {
         var pageable = PageRequest.of(page, size, Sort.by("departureDate", "departureTime", "id"));
         return PageResponse.from(tripRepository.findAll(
-                TripSpecifications.search(departure, destination, date, busId), pageable)
+                TripSpecifications.search(departure, destination, date, busId).and(TripSpecifications.keyword(keyword)), pageable)
                 .map(tripMapper::toResponse));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<String> locations() {
+        return tripRepository.locations();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TripTotals totals() {
+        var totals = tripRepository.totals(LocalDate.now(clock));
+        return new TripTotals(totals.getTotal(), totals.getDepartingToday(), totals.getTotalBookings(), totals.getAvgOccupancy());
     }
 
     @Override
@@ -175,8 +189,8 @@ public class TripServiceImpl implements TripService {
     @Transactional
     public void delete(Long id) {
         Trip trip = findForUpdate(id);
-        if (trip.getStatus() == TripStatus.DEPARTED || trip.getStatus() == TripStatus.COMPLETED) {
-            throw new BusinessConflictException("Không thể xóa chuyến đang chạy hoặc đã hoàn thành.");
+        if (trip.getStatus() == TripStatus.DEPARTED || trip.getStatus() == TripStatus.COMPLETED || trip.getStatus() == TripStatus.CANCELLING) {
+            throw new BusinessConflictException("Không thể xóa chuyến đang chạy, đã hoàn thành hoặc đang xử lý hủy.");
         }
         TripSales sales = sales(trip);
         if (sales.hasHistory() || sales.hasHolds()) {

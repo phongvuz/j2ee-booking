@@ -1,3 +1,3 @@
 package AuthService.user;
 
-public enum Role { ADMIN, CLIENT }
+public enum Role { ADMIN, STAFF, CLIENT }

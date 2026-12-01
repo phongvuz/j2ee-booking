@@ -47,9 +47,8 @@ export function BusTable({
           <tr>
             <th className="px-5 py-3.5">Mã Xe</th>
             <th className="px-5 py-3.5">Biển số</th>
-            <th className="px-5 py-3.5">Loại xe & Hãng</th>
+            <th className="px-5 py-3.5">Loại xe</th>
             <th className="px-5 py-3.5">Số chỗ</th>
-            <th className="px-5 py-3.5">Tài xế phụ trách</th>
             <th className="px-5 py-3.5">Trạng thái</th>
             <th className="px-5 py-3.5 text-right">Thao tác</th>
           </tr>
@@ -79,20 +78,9 @@ export function BusTable({
                 </td>
                 <td className="px-5 py-3.5">
                   <p className="font-semibold text-gray-900">{bus.type}</p>
-                  <p className="text-[11px] text-gray-400">{bus.brand || "Chưa cập nhật"}</p>
                 </td>
                 <td className="px-5 py-3.5">
                   <span className="font-bold text-gray-800">{bus.capacity} chỗ</span>
-                </td>
-                <td className="px-5 py-3.5">
-                  {bus.driverName ? (
-                    <div>
-                      <p className="font-semibold text-gray-900">{bus.driverName}</p>
-                      <p className="text-[11px] text-gray-400">{bus.driverPhone || ""}</p>
-                    </div>
-                  ) : (
-                    <span className="text-gray-400 italic">Chưa phân công</span>
-                  )}
                 </td>
                 <td className="px-5 py-3.5">
                   <button

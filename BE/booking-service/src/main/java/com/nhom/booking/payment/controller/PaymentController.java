@@ -10,11 +10,15 @@ import com.nhom.booking.payment.dto.CounterPaymentRequest;
 import com.nhom.booking.payment.dto.PaymentReviewResponse;
 import com.nhom.booking.payment.dto.VnpayIpnResponse;
 import com.nhom.booking.payment.dto.VnpayPaymentStatus;
+import com.nhom.booking.payment.entity.PaymentReceipt;
 import com.nhom.booking.order.service.BookingLookupLimit;
 import com.nhom.booking.order.service.BookingPhone;
 import com.nhom.booking.payment.service.PaymentService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
@@ -26,6 +30,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -104,5 +109,20 @@ public class PaymentController {
     public ApiResponse<PageResponse<PaymentReviewResponse>> getReview(@RequestParam(defaultValue = "0") int page,
                                                                      @RequestParam(defaultValue = "10") int size) {
         return new ApiResponse<>(200, payments.getReview(page, size));
+    }
+
+    @PutMapping("/payments/review/{id}/refund")
+    public ResponseEntity<Void> confirmReviewRefund(@PathVariable String id, @Valid @RequestBody ReviewRefund input,
+                                                     JwtAuthenticationToken session) {
+        payments.confirmReviewRefund(id, input.reference(), session.getName());
+        return ResponseEntity.noContent().build();
+    }
+
+    public record ReviewRefund(@NotBlank @Size(max = 120) String reference, @AssertTrue boolean actuallyRefunded) {}
+
+    @GetMapping("/payments/ledger")
+    public PageResponse<PaymentReviewResponse> getLedger(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) PaymentReceipt.Status status) {
+        return payments.getLedger(page, size, status);
     }
 }

@@ -27,12 +27,15 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export default function AdminShell({
-  children, admin,
+  children, admin, role,
 }: {
   children: React.ReactNode;
   admin: { fullName: string; phone: string };
+  role: "ADMIN" | "STAFF";
 }) {
   const pathname = usePathname();
+  const navItems = role === "ADMIN" ? NAV_ITEMS : NAV_ITEMS.filter(({ href }) => ["/admin/orders", "/admin/payments"].includes(href));
+  const home = role === "ADMIN" ? "/admin" : "/admin/orders";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   function isActive(item: NavItem) {
@@ -48,10 +51,10 @@ export default function AdminShell({
         {/* Desktop Sidebar */}
         <aside className="w-64 bg-slate-900 text-white flex flex-col hidden md:flex shrink-0 border-r border-slate-800">
           <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-            <Link href="/admin" className="flex items-center gap-2">
+            <Link href={home} className="flex items-center gap-2">
               <span className="text-2xl"><FaBus aria-hidden="true" className="inline-block shrink-0 align-middle" /></span>
               <span className="font-extrabold text-lg tracking-tight text-brand-primary">
-                ADMIN PORTAL
+                {role === "ADMIN" ? "QUẢN TRỊ" : "PHÒNG VÉ"}
               </span>
             </Link>
           </div>
@@ -60,7 +63,7 @@ export default function AdminShell({
             <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 py-2">
               Quản trị hệ thống
             </div>
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const active = isActive(item);
               return (
                 <Link
@@ -114,7 +117,7 @@ export default function AdminShell({
           <div className="p-4 border-b border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-2xl"><FaBus aria-hidden="true" className="inline-block shrink-0 align-middle" /></span>
-              <span className="font-bold text-lg text-brand-primary">ADMIN PORTAL</span>
+              <span className="font-bold text-lg text-brand-primary">{role === "ADMIN" ? "QUẢN TRỊ" : "PHÒNG VÉ"}</span>
             </div>
             <button
               aria-label="Đóng"
@@ -125,7 +128,7 @@ export default function AdminShell({
             </button>
           </div>
           <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const active = isActive(item);
               return (
                 <Link
@@ -171,7 +174,7 @@ export default function AdminShell({
                 <span>Trang quản trị vận tải</span>
                 <span className="text-gray-300">/</span>
                 <span className="text-gray-800 font-semibold">
-                  {NAV_ITEMS.find((n) => isActive(n))?.label || "Bảng điều khiển"}
+                  {navItems.find((n) => isActive(n))?.label || "Bảng điều khiển"}
                 </span>
               </div>
             </div>

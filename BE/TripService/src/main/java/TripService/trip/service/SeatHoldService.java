@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +68,20 @@ public class SeatHoldService {
         lockTrip(id);
         db.sql("DELETE FROM trip_seat_holds WHERE trip_id = ? AND seat_code = ? AND owner_token = ?")
                 .params(id, seat, owner).update();
+    }
+
+    public record SeatState(String seat, boolean booked, boolean mine) {}
+
+    @Transactional(readOnly = true)
+    public List<SeatState> availability(long tripId, UUID owner) {
+        return db.sql("""
+                SELECT seat_code, true AS booked, false AS mine FROM order_seats
+                WHERE trip_id = :trip AND status <> 'CANCELLED'
+                UNION ALL
+                SELECT seat_code, false, COALESCE(owner_token = CAST(:owner AS uuid), false)
+                FROM trip_seat_holds WHERE trip_id = :trip AND expires_at > statement_timestamp()
+                """).param("trip", tripId).param("owner", owner, java.sql.Types.OTHER)
+                .query((rs, row) -> new SeatState(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3))).list();
     }
 
     private Trip lockTrip(long id) {

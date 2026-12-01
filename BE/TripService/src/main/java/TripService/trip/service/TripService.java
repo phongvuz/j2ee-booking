@@ -5,6 +5,7 @@ import TripService.trip.dto.TripRequest;
 import TripService.trip.dto.TripResponse;
 import TripService.trip.entity.TripStatus;
 import java.time.LocalDate;
+import java.util.List;
 
 public interface TripService {
 
@@ -12,8 +13,11 @@ public interface TripService {
     TripResponse changeStatus(Long id, TripStatus next);
     void confirmRefund(long id, long orderId, String reference, String actor);
     TripResponse getById(Long id);
+    List<String> locations();
+    TripTotals totals();
+    record TripTotals(long total, long departingToday, long totalBookings, double avgOccupancy) {}
     PageResponse<TripResponse> search(String departure, String destination, LocalDate date,
-            Long busId, int page, int size);
+            Long busId, int page, int size, String keyword);
     TripResponse update(Long id, TripRequest request);
     void delete(Long id);
 }

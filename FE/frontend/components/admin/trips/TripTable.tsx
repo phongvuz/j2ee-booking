@@ -98,7 +98,7 @@ export function TripTable({
                     <span className="text-gray-500">
                       Trống: <strong className="text-emerald-700">{trip.availableSeats}</strong>/{trip.totalSeats}
                     </span>
-                    <span className="font-bold text-purple-700">{trip.occupancyRate}%</span>
+                    <span className="font-bold text-purple-700">{trip.occupancyRate.toFixed(1)}%</span>
                   </div>
                   <div className="w-full bg-gray-200 h-2 rounded-full overflow-hidden">
                     <div

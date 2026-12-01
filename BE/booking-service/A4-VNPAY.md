@@ -74,6 +74,8 @@ Entity dùng Lombok cho getter và constructor. `OrderMapper` dùng MapStruct đ
 
 Flyway V4 thêm hạn thanh toán, lần tạo checkout, biên nhận tiền và hàng đợi thư. IPN khóa dòng đơn bằng `PESSIMISTIC_WRITE`. Khóa chính biên nhận theo mã giao dịch VNPay chặn ghi lặp. Nếu nhận tiền sau hạn, sau khi hủy hoặc sau khi đơn đã chốt, biên nhận vào `REVIEW`. Đơn quá hạn được trả ghế và IPN muộn không bán lại ghế cho đơn cũ.
 
+Nhân viên dùng `GET /api/v1/payments/ledger` để xem biên nhận. Với khoản `REVIEW`, hoàn tiền trong cổng VNPay, rồi gọi `PUT /api/v1/payments/review/{id}/refund` với `reference` và `actuallyRefunded: true`. Hệ thống lưu `REFUNDED`, chứng từ, thời điểm và người xử lý. Lặp lại cùng chứng từ giữ nguyên kết quả.
+
 Giao dịch chốt đơn lưu email dạng `PENDING` cùng biên nhận. Tác vụ SMTP chỉ thấy email đã commit, khóa bản ghi khi gửi và đổi thành `SENT` hoặc `RETRY`. SMTP có thể gửi lặp nếu tiến trình mất kết nối sau khi máy chủ đã nhận thư nhưng trước khi lưu `SENT`.
 
 Chạy kiểm thử từ thư mục service.

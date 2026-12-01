@@ -6,6 +6,7 @@ export function authModalUrl(pathname: string, search: string, mode: AuthMode | 
   else {
     params.delete("auth");
     params.delete("next");
+    params.delete("authError");
   }
   const query = params.toString();
   return `${pathname}${query ? `?${query}` : ""}`;
@@ -14,6 +15,6 @@ export function authModalUrl(pathname: string, search: string, mode: AuthMode | 
 export function safeAuthReturnTo(value: string | null | undefined) {
   if (!value?.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u0020]/.test(value)) return null;
   const url = new URL(value, "https://nomad.local");
-  if (url.origin !== "https://nomad.local" || ["/login", "/register"].includes(url.pathname)) return null;
+  if (url.origin !== "https://nomad.local" || ["/login", "/register", "/admin/login", "/auth/renew", "/auth/callback"].includes(url.pathname)) return null;
   return `${authModalUrl(url.pathname, url.search, null)}${url.hash}`;
 }

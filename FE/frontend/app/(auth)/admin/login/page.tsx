@@ -16,9 +16,9 @@ export default function AdminLoginPage() {
       </span>
       <p className="mt-5 text-xs font-bold tracking-widest text-brand-primary">NHÀ XE SÀI GÒN · ADMIN</p>
       <h1 className="mt-2 text-2xl font-black tracking-tight text-gray-900">Đăng nhập quản trị</h1>
-      <p className="mt-2 text-sm text-gray-500">Đăng nhập quản trị đang chờ kết nối backend.</p>
+      <p className="mt-2 text-sm text-gray-500">Dành cho quản trị viên và nhân viên bán vé.</p>
     </div>
-    <fieldset disabled><AdminLoginForm /></fieldset>
+    <AdminLoginForm />
     <div className="mt-6 border-t border-gray-100 pt-5 text-center">
       <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 transition hover:text-brand-primary">
         <FiArrowLeft aria-hidden="true" /> Về trang đặt vé

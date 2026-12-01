@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -17,10 +16,9 @@ import java.time.Instant;
 @Table(name = "payment_receipts")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor
 public class PaymentReceipt {
 
-    public enum Status { PAID, REVIEW }
+    public enum Status { PAID, REVIEW, REFUNDED }
 
     @Id
     private String id;
@@ -40,4 +38,28 @@ public class PaymentReceipt {
 
     @Column(length = 255)
     private String staffSubject;
+
+    @Column(length = 120)
+    private String refundReference;
+    private Instant resolvedAt;
+
+    public PaymentReceipt(String id, Long orderId, String reference, PaymentMethod method, long amount,
+                          Status status, Instant paidAt, Instant receivedAt, String staffSubject) {
+        this.id = id;
+        this.orderId = orderId;
+        this.reference = reference;
+        this.method = method;
+        this.amount = amount;
+        this.status = status;
+        this.paidAt = paidAt;
+        this.receivedAt = receivedAt;
+        this.staffSubject = staffSubject;
+    }
+
+    public void recordReviewRefund(String refundReference, Instant resolvedAt, String staffSubject) {
+        this.status = Status.REFUNDED;
+        this.refundReference = refundReference;
+        this.resolvedAt = resolvedAt;
+        this.staffSubject = staffSubject;
+    }
 }

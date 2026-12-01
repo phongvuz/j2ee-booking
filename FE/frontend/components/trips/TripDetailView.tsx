@@ -12,7 +12,7 @@ interface TripDetailProps {
     price: number;
     availableSeats: number;
     status: string;
-    bus: { plate: string; type: string; capacity: number };
+    bus: { type: string; capacity: number };
   };
   bookedSeats: string[];
 }
@@ -63,10 +63,6 @@ export default function TripDetailView({ tripInfo, bookedSeats }: TripDetailProp
             <div>
               <p className="text-gray-500 text-sm mb-1">Giá vé</p>
               <p className="font-extrabold text-xl text-brand-primary">{formattedPrice}</p>
-            </div>
-            <div>
-              <p className="text-gray-500 text-sm mb-1">Xe phục vụ</p>
-              <p className="font-bold text-gray-900">{tripInfo.bus.plate}</p>
             </div>
             <div>
               <p className="text-gray-500 text-sm mb-1">Loại xe và sức chứa</p>

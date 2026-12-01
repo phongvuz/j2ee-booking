@@ -22,7 +22,9 @@ public class TripSalesRepository {
     public List<Ticket> tickets(long tripId) {
         try {
             return db.sql("""
-                    SELECT o.status, o.original_seats, CASE WHEN EXISTS (
+                    SELECT o.status, o.original_seats,
+                           EXISTS (SELECT 1 FROM payment_receipts r WHERE r.order_id = o.id AND r.status = 'REVIEW')
+                           OR CASE WHEN EXISTS (
                                SELECT 1 FROM order_seats s WHERE s.order_id = o.id
                            ) THEN EXISTS (
                                SELECT 1 FROM order_seats s JOIN ticket_cancellations c ON c.ticket_id = s.id
@@ -44,6 +46,10 @@ public class TripSalesRepository {
                 SELECT EXISTS (SELECT 1 FROM trip_seat_holds
                     WHERE trip_id = ? AND expires_at > statement_timestamp())
                 """).param(tripId).query(Boolean.class).single();
+    }
+
+    public void releaseHolds(long tripId) {
+        db.sql("DELETE FROM trip_seat_holds WHERE trip_id = ?").param(tripId).update();
     }
 
     public void confirmRefund(long tripId, long orderId, String reference, String actor) {

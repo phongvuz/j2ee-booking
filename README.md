@@ -4,7 +4,7 @@ Dự án đặt vé xe khách.
 
 | Thư mục | Phạm vi |
 | --- | --- |
-| [FE/frontend](FE/frontend/README.md) | Giao diện Next.js đang chờ kết nối backend |
+| [FE/frontend](FE/frontend/README.md) | Giao diện Next.js kết nối bốn dịch vụ Spring Boot |
 | [BE/AuthService](BE/AuthService/README.md) | Đăng nhập mật khẩu/Google, JWT và phân quyền |
 | [BE/TripService](BE/TripService/README.md) | Chuyến, xe, điều phối và giữ ghế |
 | [BE/booking-service](BE/booking-service/README.md) | Đơn vé, thanh toán, hoàn tiền và email |

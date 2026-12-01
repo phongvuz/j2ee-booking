@@ -33,6 +33,7 @@ public class OrderCreateRequest {
     private String customerEmail;
 
     private UUID holdOwnerToken;
+    private boolean requireHold;
 
     @NotEmpty(message = "Vui lòng chọn ít nhất 1 ghế")
     @Size(max = 5, message = "Mỗi đơn đặt tối đa 5 ghế")

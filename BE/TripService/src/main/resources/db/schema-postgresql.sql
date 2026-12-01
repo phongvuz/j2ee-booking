@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS idx_trips_search
 -- B1 installations already have a two-state CHECK named trips_status_check.
 ALTER TABLE trips ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'DRAFT';
 ALTER TABLE trips DROP CONSTRAINT IF EXISTS trips_status_check,
-    ADD CONSTRAINT trips_status_check CHECK (status IN ('DRAFT','OPEN','DEPARTED','COMPLETED','CANCELLED'));
+    ADD CONSTRAINT trips_status_check CHECK (status IN ('DRAFT','OPEN','DEPARTED','COMPLETED','CANCELLING','CANCELLED'));
 
 ALTER TABLE buses ADD COLUMN IF NOT EXISTS seat_layout_version VARCHAR(30) NOT NULL DEFAULT 'ABC_ROW_V1';
 

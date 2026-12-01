@@ -103,6 +103,21 @@ public class AuthService {
         if (current(jwt).getRole() != Role.ADMIN) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cần quyền ADMIN.");
     }
 
+    @Transactional
+    public AuthDtos.Profile changeRole(Jwt jwt, long id, Role role) {
+        requireAdmin(jwt);
+        User user = users.findForUpdate(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản."));
+        if (user.getRole() == role) return profile(user);
+        if (user.getRole() == Role.ADMIN || role == Role.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ có thể đổi quyền giữa CLIENT và STAFF.");
+        }
+        user.changeRole(role);
+        db.sql("UPDATE auth_refresh_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL")
+                .param(id).update();
+        return profile(user);
+    }
+
     public void requirePassword(User user, String password) {
         if (user.getPasswordHash() == null || !passwordMatches(password, user.getPasswordHash())) throw badCredentials();
     }

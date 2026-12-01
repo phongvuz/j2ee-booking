@@ -2,7 +2,7 @@
 
 Java 21+, Maven 3.9+, PostgreSQL 17+; bộ kiểm thử tích hợp cần Node.js 20+.
 Bốn ứng dụng dùng chung một database PostgreSQL để giao dịch đặt vé và khóa phân công
-cùng nhìn thấy một dòng dữ liệu. Migration tập trung tại Booking; Auth và Booking cùng đọc lịch sử V1–V11.
+cùng nhìn thấy một dòng dữ liệu. Migration tập trung tại Booking; Auth và Booking cùng đọc lịch sử V1–V12.
 
 ## Chạy cả hệ thống bằng Compose
 
@@ -70,7 +70,7 @@ Dashboard cần cả ba audience. Token chỉ có audience Employees vẫn vào 
 nhưng Dashboard trả 503 khi nguồn từ chối token. Không tắt kiểm audience để ghép dịch vụ.
 
 API tìm chuyến, ghế đã đặt, tra cứu PNR + điện thoại và tạo đơn vãng lai mở công khai.
-Booking phân quyền CLIENT, STAFF, ADMIN bằng JWT. Các API chuyến/xe quản trị, nhân sự
+Booking phân quyền CLIENT, STAFF, ADMIN bằng JWT. Đăng ký tạo CLIENT. ADMIN đổi CLIENT ↔ STAFF trong màn Quản lý tài khoản. Các API chuyến/xe quản trị, nhân sự
 và Dashboard yêu cầu ADMIN. Với CLIENT, claim sub là ID số của tài khoản.
 
 ## Kiểm thử tích hợp
@@ -130,6 +130,7 @@ VNPay, SMTP, đơn vãng lai và quyền chủ đơn của main được giữ n
 
 `node BE/tests/integration.cjs` kiểm Booking/VNPay/SMTP/Trip/Employee.
 `node BE/tests/auth-integration.cjs` kiểm Auth/Google/JWT và URL khách với bốn service.
+Sau khi build frontend, thêm `--web` để kiểm callback Google, cookie, giữ ghế, đặt vé, thanh toán và đối soát qua Next.js.
 Cả hai dùng PostgreSQL thử riêng; `--no-build` dùng JAR đã build.
 
 Auth dùng V11 để không trùng V6 dashboard của main. Database đã chạy V3–V6 từ nhánh

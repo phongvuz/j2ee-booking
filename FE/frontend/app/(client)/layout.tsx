@@ -4,8 +4,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import CustomerMenu from "@/components/auth/CustomerMenu";
 import AuthModal from "@/components/auth/AuthModal";
+import { currentSession } from "@/lib/session";
+import { spring } from "@/lib/spring";
 
-export default function ClientLayout({ children }: { children: React.ReactNode }) {
+export default async function ClientLayout({ children }: { children: React.ReactNode }) {
+  const [session, providers] = await Promise.all([
+    currentSession().catch(() => null), spring<{ google: boolean }>("auth", "/api/auth/providers").catch(() => ({ google: false })),
+  ]);
   return (
     <div className="bg-brand-bg text-brand-text flex flex-col min-h-screen font-sans selection:bg-brand-primary selection:text-white">
       {/* Top Header */}
@@ -67,7 +72,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
             {/* Auth / Profile Area */}
             <div className="flex items-center gap-3">
               <Suspense fallback={<span className="text-xs text-slate-400">Đang tải...</span>}>
-                <CustomerMenu />
+                <CustomerMenu role={session?.user.role} />
               </Suspense>
             </div>
           </div>
@@ -76,7 +81,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
 
       <main className="flex-1">{children}</main>
       <Suspense fallback={null}>
-        <AuthModal />
+        <AuthModal google={providers.google} />
       </Suspense>
       <footer className="relative bg-brand-dark text-slate-200 mt-20 pt-16 pb-12 overflow-hidden">
         {/* Organic Wave Top Divider */}

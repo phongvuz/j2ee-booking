@@ -68,43 +68,6 @@ export function BusDetailModal({
               <span className="font-bold text-gray-900">{bus.capacity} chỗ ngồi/phòng</span>
             </div>
           </div>
-
-          <div className="grid grid-cols-2 gap-3 pb-3 border-b border-gray-100">
-            <div>
-              <span className="text-gray-400 block text-[11px]">Hãng sản xuất</span>
-              <span className="font-medium text-gray-800">{bus.brand || "—"}</span>
-            </div>
-            <div>
-              <span className="text-gray-400 block text-[11px]">Năm sản xuất</span>
-              <span className="font-medium text-gray-800">{bus.year || "—"}</span>
-            </div>
-          </div>
-
-          <div className="pb-3 border-b border-gray-100">
-            <span className="text-gray-400 block text-[11px]">Tài xế quản lý</span>
-            <p className="font-semibold text-gray-900 mt-0.5">
-              {bus.driverName || "Chưa phân công tài xế cố định"}
-            </p>
-            {bus.driverPhone && (
-              <p className="text-gray-500 text-[11px]">SĐT: {bus.driverPhone}</p>
-            )}
-          </div>
-
-          <div className="pb-3 border-b border-gray-100">
-            <span className="text-gray-400 block text-[11px]">Bảo dưỡng gần nhất</span>
-            <p className="font-medium text-gray-800 mt-0.5">
-              {bus.lastMaintenance || "Chưa có thông tin lịch sử"}
-            </p>
-          </div>
-
-          {bus.notes && (
-            <div>
-              <span className="text-gray-400 block text-[11px]">Ghi chú tình trạng</span>
-              <p className="text-gray-700 bg-gray-50 p-2.5 rounded-lg mt-1 italic">
-                {bus.notes}
-              </p>
-            </div>
-          )}
         </div>
 
         {/* Footer */}
