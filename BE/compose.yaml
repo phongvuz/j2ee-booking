@@ -1,6 +1,11 @@
 name: j2ee-backend
 
+x-discovery: &discovery
+  EUREKA_ENABLED: "true"
+  EUREKA_SERVER_URL: http://eureka:8761/eureka/
+
 x-jwt: &jwt
+  <<: *discovery
   JWT_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
   JWT_JWKS_URI: http://auth:8090/.well-known/jwks.json
   TRIP_JWT_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
@@ -12,6 +17,19 @@ x-jwt: &jwt
   BOOKING_JWT_JWKS_URI: http://auth:8090/.well-known/jwks.json
 
 services:
+  eureka:
+    build: {context: ., args: {SERVICE: EurekaServer}}
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: 8761
+      EUREKA_INSTANCE_HOSTNAME: eureka
+    ports: ["127.0.0.1:${EUREKA_PORT:-8761}:8761"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/8761"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
   postgres:
     image: postgres:17-alpine
     environment:
@@ -31,6 +49,8 @@ services:
     build: {context: ., args: {SERVICE: AuthService}}
     volumes: ["auth_keys:/app/keys"]
     environment:
+      <<: *discovery
+      EUREKA_INSTANCE_HOSTNAME: auth
       SERVER_PORT: 8090
       DB_URL: jdbc:postgresql://postgres:5432/booking
       DB_USERNAME: booking
@@ -50,6 +70,7 @@ services:
     ports: ["127.0.0.1:${AUTH_PORT:-8090}:8090"]
     depends_on:
       postgres: {condition: service_healthy}
+      eureka: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/8090"]
       interval: 3s
@@ -60,6 +81,7 @@ services:
     build: {context: ., args: {SERVICE: booking-service}}
     environment:
       <<: *jwt
+      EUREKA_INSTANCE_HOSTNAME: booking
       SERVER_PORT: 8081
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking
       DB_USERNAME_LOCAL: booking
@@ -90,6 +112,7 @@ services:
     build: {context: ., args: {SERVICE: TripService}}
     environment:
       <<: *jwt
+      EUREKA_INSTANCE_HOSTNAME: trips
       DB_URL: jdbc:postgresql://postgres:5432/booking
       DB_USERNAME: booking
       DB_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
@@ -101,11 +124,13 @@ services:
     build: {context: ., args: {SERVICE: employee-service}}
     environment:
       <<: *jwt
+      EUREKA_INSTANCE_HOSTNAME: employees
       DB_URL: jdbc:postgresql://postgres:5432/booking
       DB_USERNAME: booking
       DB_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
-      DASHBOARD_ORDERS_STATS_URL: http://booking:8081/api/v1/orders/stats
-      DASHBOARD_BUSES_STATS_URL: http://trips:8080/api/buses/stats
+      # Dashboard tìm Booking/Trip qua registry, không cần URL/cổng cố định.
+      DASHBOARD_ORDERS_STATS_URL: ""
+      DASHBOARD_BUSES_STATS_URL: ""
     ports: ["127.0.0.1:${EMPLOYEE_PORT:-8082}:8082"]
     depends_on:
       booking: {condition: service_healthy}

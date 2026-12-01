@@ -54,6 +54,10 @@ không đọc thẳng bảng Orders/Buses. Nguồn không kết nối được, 
 redirect hoặc trả dữ liệu sai đều thành 503. Không trả số 0 thay cho lỗi nguồn.
 Kết nối giới hạn 2 giây, đọc 3 giây và không đi theo redirect.
 
+Trong Compose, Dashboard dùng [Eureka](../EurekaServer/README.md) để tìm instance
+`booking-service` và `trip-service` thay cho URL cố định. Nếu chạy riêng, có thể
+đặt `DASHBOARD_ORDERS_STATS_URL`/`DASHBOARD_BUSES_STATS_URL`; URL tường minh được ưu tiên.
+
 `systemAlerts` báo số xe MAINTENANCE, số nhân viên ON_LEAVE và tối đa ba biển số/tên
 minh họa. `daily` có `period` yyyy-MM-dd; `monthly` có yyyy-MM. Mỗi điểm gồm
 `receivedVnd`, `refundedVnd`, `revenueVnd`, `ticketsSold`.

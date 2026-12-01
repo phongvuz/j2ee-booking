@@ -39,6 +39,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/public/trips", "/api/public/trips/{id}",
                                 "/api/public/trips/{id}/availability").permitAll()
                         .requestMatchers(HttpMethod.PUT, "/api/trips/{id}/holds/{seat}").permitAll()

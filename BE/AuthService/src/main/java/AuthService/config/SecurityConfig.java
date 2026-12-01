@@ -53,6 +53,7 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, failure) -> problem(response, 403, "Access denied")))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json", "/api/auth/health", "/api/auth/providers", "/api/auth/google/start").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/google/exchange").permitAll()
                         .requestMatchers("/oauth2/authorization/google", "/login/oauth2/code/google").permitAll()

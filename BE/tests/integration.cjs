@@ -83,7 +83,7 @@ async function main() {
     return token(privateKey, kid, role, audience, issuer);
   }
   const admin = jwt('ADMIN');
-  const env = { ...process.env, JAVA_HOME: home, DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
+  const env = { ...process.env, EUREKA_ENABLED: 'false', JAVA_HOME: home, DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
     SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`, DB_USERNAME: 'booking', DB_PASSWORD: '',
     DB_USERNAME_LOCAL: 'booking', DB_PASSWORD_LOCAL: '', TEST_DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
     TEST_DB_USERNAME: 'booking', TEST_DB_PASSWORD: '', TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: `${issuer}/jwks.json`,

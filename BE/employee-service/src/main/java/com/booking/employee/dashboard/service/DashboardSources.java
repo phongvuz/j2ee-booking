@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -25,11 +26,14 @@ class DashboardSources {
     private final RestClient client;
     private final String ordersUrl;
     private final String busesUrl;
+    private final LoadBalancerClient loadBalancer;
 
     DashboardSources(@Value("${dashboard.orders-stats-url}") String ordersUrl,
-                     @Value("${dashboard.buses-stats-url}") String busesUrl) {
+                     @Value("${dashboard.buses-stats-url}") String busesUrl,
+                     LoadBalancerClient loadBalancer) {
         this.ordersUrl = ordersUrl;
         this.busesUrl = busesUrl;
+        this.loadBalancer = loadBalancer;
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         var factory = new JdkClientHttpRequestFactory(http);
@@ -38,7 +42,8 @@ class DashboardSources {
     }
 
     OrdersResponse orders(Instant from, Instant to, String token) {
-        var data = read("Orders", ordersUrl, Map.of("fromInclusive", from, "toExclusive", to), token,
+        var data = read("Orders", sourceUrl("Orders", ordersUrl, "booking-service", "/api/v1/orders/stats"),
+                Map.of("fromInclusive", from, "toExclusive", to), token,
                 OrdersResponse.class);
         if (data.revenueVnd() == null || data.receivedVnd() == null || data.refundedVnd() == null
                 || data.amountDue() == null || data.refundDue() == null || data.daily() == null
@@ -70,13 +75,22 @@ class DashboardSources {
     }
 
     BusesResponse buses(String token) {
-        var data = read("Buses", busesUrl, Map.of(), token, BusesResponse.class);
+        var data = read("Buses", sourceUrl("Buses", busesUrl, "trip-service", "/api/buses/stats"),
+                Map.of(), token, BusesResponse.class);
         count(data.activeBuses(), "Buses");
         count(data.maintenanceBuses(), "Buses");
         count(data.inactiveBuses(), "Buses");
         count(data.totalTrips(), "Buses");
         if (data.maintenancePlates() == null) throw unavailable("Buses");
         return data;
+    }
+
+    private String sourceUrl(String source, String configuredUrl, String serviceId, String path) {
+        // URL tường minh dùng khi chạy riêng/test. Nếu bỏ trống, tìm địa chỉ qua Eureka.
+        if (!configuredUrl.isBlank()) return configuredUrl;
+        var instance = loadBalancer.choose(serviceId);
+        if (instance == null) throw unavailable(source);
+        return instance.getUri().resolve(path).toString();
     }
 
     private <T> T read(String source, String url, Map<String, ?> params, String token, Class<T> type) {

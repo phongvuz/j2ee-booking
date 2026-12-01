@@ -2,6 +2,7 @@
  * node BE/tests/auth-integration.cjs          : build + unit/API tests + integration
  * node BE/tests/auth-integration.cjs --no-build : dùng các JAR đã build
  * --web thêm kiểm thử Next.js với bốn backend, cần npm --prefix FE/frontend run build trước.
+ * --eureka thêm registry thật, kiểm tra đăng ký và Dashboard tìm service theo tên.
  * PG_BIN trỏ tới thư mục chứa initdb/pg_ctl/psql nếu không nằm trong PATH.
  */
 const assert = require('node:assert/strict');
@@ -14,6 +15,7 @@ const { token } = require('./local-auth.cjs');
 const { createGoogleFixture } = require('./google-fixture.cjs');
 const { runAuthScenarios } = require('./auth-scenarios.cjs');
 const { runWebScenarios } = require('./web-scenarios.cjs');
+const { waitForDiscovery, runDiscoveryScenarios } = require('./discovery-scenarios.cjs');
 
 const root = resolve(__dirname, '../..');
 const work = join(root, '.local-integration', new Date().toISOString().replace(/[:.]/g, '-'));
@@ -68,7 +70,9 @@ async function main() {
   const google = await createGoogleFixture();
   auth = google.server;
   const webEnabled = process.argv.includes('--web');
-  const ports = { auth: await freePort(), trips: await freePort(), booking: await freePort(), employees: await freePort(), web: webEnabled ? await freePort() : 0 };
+  const eurekaEnabled = process.argv.includes('--eureka');
+  const ports = { auth: await freePort(), trips: await freePort(), booking: await freePort(), employees: await freePort(),
+    eureka: eurekaEnabled ? await freePort() : 0, web: webEnabled ? await freePort() : 0 };
   const base = name => `http://127.0.0.1:${ports[name]}`;
   const issuer = base('auth');
   const frontendCallback = webEnabled ? base('web') + '/auth/callback' : google.origin + '/frontend-callback';
@@ -79,6 +83,9 @@ async function main() {
   let admin = jwt('ADMIN');
   const jwks = `${issuer}/.well-known/jwks.json`;
   const env = { ...process.env, DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
+    EUREKA_ENABLED: String(eurekaEnabled), EUREKA_SERVER_URL: `${base('eureka')}/eureka/`,
+    EUREKA_INSTANCE_HOSTNAME: '127.0.0.1', EUREKA_FETCH_INTERVAL_SECONDS: '2',
+    SPRING_CLOUD_LOADBALANCER_CACHE_ENABLED: 'false',
     SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`, DB_USERNAME: 'booking', DB_PASSWORD: '',
     DB_USERNAME_LOCAL: 'booking', DB_PASSWORD_LOCAL: '', TEST_DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
     TEST_DB_USERNAME: 'booking', TEST_DB_PASSWORD: '', TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: jwks,
@@ -91,7 +98,7 @@ async function main() {
     AUTH_GOOGLE_USER_INFO_URI: `${google.origin}/userinfo`,
     AUTH_ADMIN_USERNAME: 'integration-admin', AUTH_ADMIN_PASSWORD: 'Integration-admin-1234', AUTH_ADMIN_EMAIL: 'admin@example.test' };
   if (!process.argv.includes('--no-build')) {
-    for (const service of ['AuthService', 'TripService', 'booking-service', 'employee-service']) {
+    for (const service of [...(eurekaEnabled ? ['EurekaServer'] : []), 'AuthService', 'TripService', 'booking-service', 'employee-service']) {
       console.log(`Build/test ${service}`);
       const log = openSync(join(work, `${service}-build.log`), 'w');
       const command = process.platform === 'win32' ? 'cmd.exe' : 'mvn';
@@ -100,7 +107,7 @@ async function main() {
       assert.ok(buildFolder.startsWith(resolve(root, 'BE') + require('node:path').sep));
       assert.equal(require('node:path').basename(buildFolder), 'target');
       const args = process.platform === 'win32' ? ['/d', '/s', '/c', 'mvn -B clean package'] : ['-B', 'clean', 'package'];
-      await run(command, args, { cwd: serviceFolder, env, stdio: ['ignore', log, log] });
+      await run(command, args, { cwd: serviceFolder, env: { ...env, EUREKA_ENABLED: 'false' }, stdio: ['ignore', log, log] });
     }
   }
   async function start(service, name, extra = {}) {
@@ -126,7 +133,10 @@ async function main() {
     const payload = text ? JSON.parse(text) : null;
     return service === 'employees' && payload && 'data' in payload ? payload.data : payload;
   }
-  const authProcess = await start('AuthService', 'auth'); // Cùng thứ tự Compose: Auth chạy migration trước.
+  if (eurekaEnabled) await start('EurekaServer', 'eureka', {
+    EUREKA_SERVER_USE_READ_ONLY_RESPONSE_CACHE: 'false',
+  });
+  const authProcess = await start('AuthService', 'auth'); // Auth chạy migration trước các service nghiệp vụ.
   // Giữ users/ID/bootstrap; chỉ dọn dữ liệu xe/chuyến/đơn demo trong database thử này.
   await sql('TRUNCATE order_seats, orders, trip_seat_holds, bus_employees, trips, buses, employees RESTART IDENTITY CASCADE');
   await sql("INSERT INTO users(username,password_hash,role) VALUES ('integration-client','unused','CLIENT')");
@@ -140,7 +150,11 @@ async function main() {
   await start('booking-service', 'booking', webEnabled ? { VNPAY_TMN_CODE: 'TESTSHOP', VNPAY_HASH_SECRET: vnpaySecret,
     VNPAY_RETURN_URL: base('web') + '/success', VNPAY_PAYMENT_URL: 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html', BOOKING_MAIL_ENABLED: 'false' } : {});
   await start('TripService', 'trips');
-  await start('employee-service', 'employees', { DASHBOARD_ORDERS_STATS_URL: `${base('booking')}/api/v1/orders/stats`, DASHBOARD_BUSES_STATS_URL: `${base('trips')}/api/buses/stats` });
+  await start('employee-service', 'employees', {
+    DASHBOARD_ORDERS_STATS_URL: eurekaEnabled ? '' : `${base('booking')}/api/v1/orders/stats`,
+    DASHBOARD_BUSES_STATS_URL: eurekaEnabled ? '' : `${base('trips')}/api/buses/stats`,
+  });
+  if (eurekaEnabled) await waitForDiscovery({ base, admin });
   const accounts = await runAuthScenarios({ request, base, sql, google, frontendCallback });
   if (webEnabled) {
     const frontend = join(root, 'FE', 'frontend');
@@ -197,6 +211,7 @@ async function main() {
   await request('auth', 'GET', `/api/auth/google/start?codeChallenge=${'a'.repeat(43)}`, undefined, 503, '');
   await request('auth', 'GET', '/api/auth/me', undefined, 200, accounts.alice.accessToken);
   await request('auth', 'POST', '/api/auth/login', { username: env.AUTH_ADMIN_USERNAME, password: env.AUTH_ADMIN_PASSWORD }, 200, '');
+  if (eurekaEnabled) await runDiscoveryScenarios({ request, base });
   console.log(`PASS: ${checks} Auth/ownership HTTP checks; logs: ${work}`);
 }
 

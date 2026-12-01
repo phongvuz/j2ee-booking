@@ -3,6 +3,8 @@
 Java 21+, Maven 3.9+, PostgreSQL 17+; bộ kiểm thử tích hợp cần Node.js 20+.
 Bốn ứng dụng dùng chung một database PostgreSQL để giao dịch đặt vé và khóa phân công
 cùng nhìn thấy một dòng dữ liệu. Migration tập trung tại Booking; Auth và Booking cùng đọc lịch sử V1–V12.
+Ứng dụng hạ tầng thứ năm là [Eureka Server](EurekaServer/README.md), đăng ký và tìm
+service theo tên; registry không dùng database.
 
 ## Chạy cả hệ thống bằng Compose
 
@@ -18,8 +20,10 @@ $token = $login.accessToken
 Invoke-RestMethod http://localhost:8082/dashboard/stats -Headers @{Authorization="Bearer $token"}
 ```
 
-Compose chờ PostgreSQL, Auth chạy migration/phát JWKS rồi Booking, Trips và Employees
+Compose khởi động Eureka/PostgreSQL, Auth chạy migration/phát JWKS rồi Booking, Trips và Employees
 khởi động. AuthService thật thay bộ local-auth; không có mật khẩu ADMIN mặc định.
+Mở `http://localhost:8761` để xem bốn service `UP`. Dashboard tìm Booking/Trip qua
+Eureka; JWT và các URL frontend vẫn giữ cấu hình xác thực/HTTP riêng.
 Giữ volume database và auth_keys khi nâng cấp. Cấu hình Google, JWT và API đăng nhập:
 [AuthService README](AuthService/README.md).
 
@@ -29,6 +33,7 @@ Giữ volume database và auth_keys khi nâng cấp. Cấu hình Google, JWT và
 | Booking + Orders | http://localhost:8081 | `http://booking:8081` |
 | Employee + Dashboard | http://localhost:8082 | `http://employees:8082` |
 | Auth + JWKS | http://localhost:8090 | `http://auth:8090/.well-known/jwks.json` |
+| Eureka Registry | http://localhost:8761 | `http://eureka:8761/eureka/` |
 | PostgreSQL | `localhost:5433`, DB/user `booking` | `postgres:5432` |
 
 Các cổng và mật khẩu phát triển có thể đổi trong `.env.example` hoặc file `.env` riêng.
@@ -51,6 +56,18 @@ $env:TRIP_JWT_ISSUER = '<issuer>'
 $env:TRIP_JWT_JWKS_URI = '<JWKS URL>'
 $env:EMPLOYEE_JWT_ISSUER = $env:TRIP_JWT_ISSUER
 $env:EMPLOYEE_JWT_JWKS_URI = $env:TRIP_JWT_JWKS_URI
+# Dùng registry khi chạy Maven (Compose đã bật sẵn):
+$env:EUREKA_ENABLED = 'true'
+$env:EUREKA_SERVER_URL = 'http://localhost:8761/eureka/'
+# Để trống hai URL này để Dashboard tìm nguồn qua Eureka.
+$env:DASHBOARD_ORDERS_STATS_URL = ''
+$env:DASHBOARD_BUSES_STATS_URL = ''
+```
+
+Chạy `mvn -f BE/EurekaServer/pom.xml spring-boot:run` từ gốc repo trong terminal riêng.
+Khi không dùng registry, đặt `EUREKA_ENABLED=false` và chỉ định nguồn Dashboard:
+
+```powershell
 $env:DASHBOARD_ORDERS_STATS_URL = 'http://localhost:8081/api/v1/orders/stats'
 $env:DASHBOARD_BUSES_STATS_URL = 'http://localhost:8080/api/buses/stats'
 ```
@@ -58,8 +75,8 @@ $env:DASHBOARD_BUSES_STATS_URL = 'http://localhost:8080/api/buses/stats'
 Mở bốn terminal đã nhận các biến trên. Cấu hình tài khoản bootstrap theo
 [AuthService README](AuthService/README.md), rồi chạy `mvn spring-boot:run` tại
 `AuthService` trước. Khi Auth sẵn sàng, chạy lần lượt `booking-service`, `TripService`,
-`employee-service`. Chỉ đặt `SERVER_PORT=8081` trong terminal Booking.
-Auth, Trip và Employee dùng cổng mặc định 8090, 8080 và 8082.
+`employee-service`. Auth, Trip, Booking và Employee dùng cổng mặc định lần lượt
+8090, 8080, 8081 và 8082; có thể đổi bằng `SERVER_PORT` trong từng terminal.
 
 ## Xác thực giữa các dịch vụ
 
@@ -130,6 +147,8 @@ VNPay, SMTP, đơn vãng lai và quyền chủ đơn của main được giữ n
 
 `node BE/tests/integration.cjs` kiểm Booking/VNPay/SMTP/Trip/Employee.
 `node BE/tests/auth-integration.cjs` kiểm Auth/Google/JWT và URL khách với bốn service.
+Thêm `--eureka` để build/chạy cả registry và kiểm tra Dashboard tìm nguồn qua tên service,
+bốn đăng ký `UP`, health và nguồn `OUT_OF_SERVICE` trả 503.
 Sau khi build frontend, thêm `--web` để kiểm callback Google, cookie, giữ ghế, đặt vé, thanh toán và đối soát qua Next.js.
 Cả hai dùng PostgreSQL thử riêng; `--no-build` dùng JAR đã build.
 

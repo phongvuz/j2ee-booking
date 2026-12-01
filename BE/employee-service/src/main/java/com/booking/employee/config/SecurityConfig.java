@@ -39,6 +39,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/employees", "/employees/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/dashboard/stats").hasRole("ADMIN")
                         .anyRequest().denyAll())
