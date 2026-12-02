@@ -52,16 +52,41 @@ async function runWebScenarios({ request, base, google, vnpaySecret, trip, admin
   await expect(staff, '/api/buses', 403);
   await expect(staff, '/api/operations', 403, post({ operation: 'role', ids: [bob], fields: { role: 'CLIENT' } }));
 
+  console.log('Google web: button, rejected callbacks, login cookies and one-time callback');
+  assert.equal((await (await expect(guest, '/api/auth/providers', 200)).json()).google, true);
+  assert.match(await (await expect(guest, '/?auth=login', 200)).text(), /Đăng nhập bằng Google/);
+  for (const query of ['code=invalid', 'error=access_denied', 'error=account_link_required']) {
+    const response = await expect(guest, '/auth/callback?' + query, 303);
+    const destination = new URL(response.headers.get('location'), origin);
+    assert.equal(destination.origin, origin);
+    assert.equal(destination.searchParams.get('auth'), 'login');
+    assert.equal(destination.searchParams.get('authError'), query.includes('account_link_required') ? 'account_link_required' : 'google');
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.ok(response.headers.getSetCookie().some(cookie => cookie.startsWith('nomad_oauth=') && /Max-Age=0/i.test(cookie)));
+    await expect(guest, '/profile', 307);
+  }
   google.setProfile({ sub: 'web-google-user', email: 'web-customer@example.test', name: 'Google Web Customer' });
   let url = origin + '/api/auth/google/start?next=/profile';
+  let callbackUrl;
   for (let i = 0; i < 6 && url !== origin + '/profile'; i++) {
     const response = await customer(url);
+    if (new URL(url).pathname === '/auth/callback') {
+      callbackUrl = url;
+      const cookies = response.headers.getSetCookie();
+      for (const name of ['nomad_access=', 'nomad_refresh=']) {
+        assert.ok(cookies.some(cookie => cookie.startsWith(name) && /HttpOnly/i.test(cookie) && /SameSite=Lax/i.test(cookie)));
+      }
+      assert.ok(cookies.some(cookie => cookie.startsWith('nomad_oauth=') && /Max-Age=0/i.test(cookie)));
+    }
     const redirect = response.headers.get('location');
     assert.ok(redirect, `missing OAuth redirect for ${new URL(url).pathname}: ${response.status}`);
     url = new URL(redirect, url).href;
     assert.doesNotMatch(url, /accessToken|refreshToken|codeVerifier/);
   }
   assert.equal(url, origin + '/profile');
+  assert.ok(callbackUrl);
+  await expect(guest, callbackUrl, 303);
+  await expect(guest, '/profile', 307);
   assert.match(await (await expect(customer, '/profile', 200)).text(), /Google Web Customer/);
   await expect(customer, '/api/buses', 403);
   assert.match(await (await expect(customer, '/trips?from=SGN', 200)).text(), /Đà Lạt/);

@@ -1,5 +1,22 @@
 # Nghiệm thu AuthService — 01/12/2026
 
+## Kiểm tra Google qua frontend — 02/12/2026
+
+- Frontend production build và 29 test frontend đều qua. Đã bỏ import `FaBus` thừa đang chặn TypeScript build.
+- `node BE/tests/auth-integration.cjs --web --eureka --no-build` chạy thành công với
+  Next.js, năm JAR thật, PostgreSQL riêng và Google OIDC mô phỏng; 76 kiểm tra HTTP của
+  bộ Auth/ownership qua, cùng các kiểm tra HTTP frontend.
+- Đã kiểm tra nút Google, đăng nhập về Hồ sơ, cookie access/refresh HttpOnly/SameSite=Lax,
+  xóa cookie verifier, callback lỗi/thiếu verifier/dùng lại và thông báo cần liên kết tài khoản.
+- Bộ kiểm thử vẫn kiểm chữ ký/issuer/audience/expiry/nonce/state, PKCE và mã một lần;
+  Google không tự cấp quyền quản trị. Các tiến trình thử và PostgreSQL đã dừng.
+- Log: `.local-integration/2026-12-02T05-56-32-532Z/` (UTC).
+
+Chưa kiểm chứng với Gmail thật: chủ dự án chưa tạo OAuth Client trên Google Cloud.
+Đã chuẩn bị `BE/.env` và `FE/frontend/.env.local` tại máy, được Git bỏ qua; Google
+giữ tắt đến khi có Client ID/Secret thật. Hướng dẫn tạo client, hai callback và bật
+Compose nằm trong [AuthService README](../AuthService/README.md#cấu-hình-đăng-nhập-google).
+
 ## Kiểm tra lại sau khi ghép main
 
 Đã ghép Auth với cấu trúc package Booking/Employee mới và giữ VNPay/SMTP của main.

@@ -24,6 +24,11 @@ Cấu hình tại `FE/frontend/.env.local` khi cổng hoặc hostname thực t�
 
 Đăng nhập Google cần OAuth client loại Web application và cấu hình tại AuthService. Đặt `AUTH_FRONTEND_CALLBACK_URL` thành `APP_ORIGIN/auth/callback`. Google Cloud cần redirect URI `AUTH_PUBLIC_URL/login/oauth2/code/google`. [Cấu hình Google](../../BE/AuthService/README.md#cấu-hình-đăng-nhập-google)
 
+Nút Google xuất hiện khi `/api/auth/providers` báo `google: true`. Với môi trường local,
+mở trình duyệt bằng `http://localhost:3000` và dùng cùng hostname trong callback.
+Điền Client ID/Secret tại `BE/.env`, rồi khởi động lại backend bằng Compose với
+`--env-file BE/.env`; frontend giữ các URL dịch vụ trong `.env.local`.
+
 Thanh toán VNPay cần thông tin Sandbox và địa chỉ IPN HTTPS công khai trỏ vào Booking. Return URL trỏ vào `APP_ORIGIN/success`. Khi giao dịch cần đối soát, nhân viên hoàn tiền trong cổng VNPay rồi ghi nhận chứng từ ở màn Thanh toán và đối soát. [Cấu hình VNPay và SMTP](../../BE/booking-service/A4-VNPAY.md)
 
 ## Kiểm thử

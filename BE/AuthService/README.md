@@ -94,14 +94,74 @@ tài khoản khác với chức vụ Driver/Tài xế trong hồ sơ Employee; c
 
 ## Cấu hình đăng nhập Google
 
-Tạo OAuth client loại **Web application** trong Google Cloud, thiết lập consent screen
-và redirect URI chính xác:
+### Tạo OAuth Client cho lần chạy thật
+
+1. Mở [Google Cloud Console](https://console.cloud.google.com/), chọn hoặc tạo project cho đồ án.
+2. Vào **Google Auth Platform → Branding**, điền tên ứng dụng, email hỗ trợ và email liên hệ.
+3. Trong **Audience**, chọn External nếu dùng tài khoản Gmail cá nhân; thêm Gmail demo vào Test users khi dùng chế độ Testing.
+4. Vào **Clients → Create client → Web application**, đặt tên `Booking local`.
+5. Thêm **Authorized redirect URIs** đúng địa chỉ callback của AuthService bên dưới,
+   rồi lưu Client ID và Client Secret vào `BE/.env`.
+
+[Hướng dẫn tạo client của Google](https://developers.google.com/workspace/guides/create-credentials#oauth-client-id),
+[cấu hình Google Auth Platform](https://support.google.com/cloud/answer/15544987).
+Ứng dụng dùng ba scope `openid`, `email`, `profile` để lấy danh tính cơ bản.
+
+Redirect URI đăng ký trong Google Cloud:
 
 ```text
 http://localhost:8090/login/oauth2/code/google
 ```
 
-Sau đó đặt biến môi trường và khởi động lại AuthService:
+Hai callback có nhiệm vụ riêng:
+
+| Địa chỉ | Nơi cấu hình | Nhiệm vụ |
+| --- | --- | --- |
+| `http://localhost:8090/login/oauth2/code/google` | Google Cloud → Authorized redirect URIs | Google trả mã về Spring Security |
+| `http://localhost:3000/auth/callback` | `AUTH_FRONTEND_CALLBACK_URL` trong backend | Auth trả mã một lần về Next.js để tạo phiên đăng nhập |
+
+### Chạy bằng Compose và Next.js
+
+Từ gốc repo, tạo file cấu hình nếu chưa có:
+
+```powershell
+if (!(Test-Path BE/.env)) { Copy-Item BE/.env.example BE/.env }
+```
+
+Điền **giá trị thật** trong `BE/.env` trước khi bật Google:
+
+```dotenv
+GOOGLE_LOGIN_ENABLED=true
+GOOGLE_CLIENT_ID=<client-id-tu-google-cloud>
+GOOGLE_CLIENT_SECRET=<client-secret-tu-google-cloud>
+AUTH_PUBLIC_URL=http://localhost:8090
+AUTH_FRONTEND_CALLBACK_URL=http://localhost:3000/auth/callback
+```
+
+Trong `FE/frontend/.env.local`, giữ cùng hostname với địa chỉ mở trình duyệt:
+
+```dotenv
+APP_ORIGIN=http://localhost:3000
+AUTH_SERVICE_URL=http://127.0.0.1:8090
+AUTH_PUBLIC_URL=http://localhost:8090
+```
+
+Client Secret chỉ đặt ở backend. Hai file `.env`/`.env.local` đã được Git bỏ qua.
+Compose đọc `BE/.env` qua `--env-file`; Maven dùng các biến môi trường ở phần tiếp theo.
+
+```powershell
+docker compose --env-file BE/.env -f BE/compose.yaml up --build -d
+Invoke-RestMethod http://localhost:8090/api/auth/providers
+npm run dev
+```
+
+Providers phải trả `google: true`. Mở `http://localhost:3000/?auth=login`, chọn
+**Đăng nhập bằng Google**, đăng nhập Gmail rồi kiểm tra `/profile` hiển thị đúng tài khoản.
+Giữ `localhost` nhất quán trong URL trình duyệt và các callback để cookie OAuth được gửi đúng.
+
+### Chạy AuthService bằng Maven
+
+Đặt các biến sau trong terminal chạy AuthService rồi khởi động lại:
 
 ```powershell
 $env:GOOGLE_LOGIN_ENABLED = 'true'
@@ -115,6 +175,15 @@ API Google trả 503. Không dùng giá trị client thử nghiệm của test �
 Auth dùng Spring Security OAuth2 Login với Authorization Code, chỉ xin openid/email/profile.
 [Spring OAuth2 Login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/core.html),
 [cấu hình Google](https://developers.google.com/identity/openid-connect/openid-connect).
+
+| Hiện tượng | Cách kiểm tra |
+| --- | --- |
+| Chưa thấy nút Google | Kiểm tra providers; điền đủ hai khóa, bật Google và khởi động lại Auth |
+| `redirect_uri_mismatch` | URI trong Google Cloud phải khớp chính xác callback Auth ở cổng 8090 |
+| `invalid_client` | Kiểm tra cặp Client ID/Secret thuộc cùng OAuth client Web application |
+| Google báo không có quyền truy cập | Kiểm tra Audience và tài khoản demo trong Test users |
+| Trở về trang đăng nhập sau callback | Kiểm tra `APP_ORIGIN`, callback frontend và hostname `localhost`; thử đăng nhập lại để có mã/verifier mới |
+| Email đã có tài khoản | Đăng nhập mật khẩu rồi liên kết Google trong Hồ sơ; hệ thống giữ nguyên userId |
 
 Luồng để FE/BFF ghép:
 
