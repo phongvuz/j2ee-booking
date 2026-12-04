@@ -77,10 +77,8 @@ function AuthDialog({ mode, onClose, onSwitch, onLogin, googleUrl, authError }: 
           <h2 id="auth-modal-title" className="mt-4 text-2xl font-black tracking-tight">
             {isLogin ? "Đăng nhập" : "Đăng ký tài khoản"}
           </h2>
-          <p id="auth-modal-description" className="mt-2 text-sm text-slate-500">
-            {isLogin ? "Chào mừng bạn trở lại. Tiếp tục hành trình cùng NOMAD." : "Tạo tài khoản để đặt vé và quản lý chuyến đi dễ dàng."}
-          </p>
-        </div>
+          
+        </div>  
         {authError && <p role="alert" className="mt-3 text-sm text-red-700">{authError}</p>}
         {isLogin ? <>
           <LoginForm onSuccess={onLogin} onRegister={() => onSwitch("register")} />

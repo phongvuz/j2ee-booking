@@ -19,9 +19,9 @@ public interface OrderDashboardRepository extends Repository<Order, Long> {
         long getTicketsSold();
     }
 
-    interface Position {
-        BigDecimal getAmountDue();
-        BigDecimal getRefundDue();
+    interface Pending {
+        long getTripId();
+        BigDecimal getAmount();
     }
 
     @Query(value = """
@@ -49,18 +49,19 @@ public interface OrderDashboardRepository extends Repository<Order, Long> {
     List<Period> daily(@Param("fromInclusive") Instant fromInclusive, @Param("toExclusive") Instant toExclusive);
 
     @Query(value = """
+            SELECT o.trip_id AS "tripId", sum(s.unit_price) AS amount
+            FROM order_seats s JOIN orders o ON o.id = s.order_id
+            WHERE s.status = 'PENDING' AND o.expires_at > :now GROUP BY o.trip_id
+            """, nativeQuery = true)
+    List<Pending> pendingByTrip(@Param("now") Instant now);
+
+    @Query(value = """
             SELECT
-                COALESCE((SELECT SUM(s.unit_price) FROM order_seats s
-                    JOIN orders o ON o.id = s.order_id
-                    JOIN trips t ON t.id = o.trip_id
-                    WHERE s.status = 'PENDING' AND o.expires_at > :now
-                      AND t.status = 'OPEN'
-                      AND (t.departure_date + t.departure_time) AT TIME ZONE 'Asia/Ho_Chi_Minh' > :now), 0) AS "amountDue",
                 COALESCE((SELECT SUM(refund_amount) FROM ticket_cancellations
                     WHERE refund_amount > 0 AND refunded_at IS NULL AND restored_at IS NULL), 0) / 100.0
                 + COALESCE((SELECT SUM(o.refund_amount) FROM orders o
                     WHERE o.status = 'CANCELLED' AND o.refund_reference IS NULL
-                      AND NOT EXISTS (SELECT 1 FROM order_seats s WHERE s.order_id = o.id)), 0) AS "refundDue"
+                      AND NOT EXISTS (SELECT 1 FROM order_seats s WHERE s.order_id = o.id)), 0)
             """, nativeQuery = true)
-    Position position(@Param("now") Instant now);
+    BigDecimal refundDue();
 }

@@ -1,6 +1,15 @@
 name: j2ee-backend
 
+x-postgres: &postgres
+  image: postgres:17-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
 x-discovery: &discovery
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-booking-internal-local}
   EUREKA_ENABLED: "true"
   EUREKA_SERVER_URL: http://eureka:8761/eureka/
 
@@ -30,20 +39,45 @@ services:
       timeout: 3s
       retries: 60
 
-  postgres:
-    image: postgres:17-alpine
+  booking-db:
+    <<: *postgres
     environment:
-      POSTGRES_DB: booking
-      POSTGRES_USER: booking
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
+      POSTGRES_DB: booking_db
+      POSTGRES_USER: booking_app
+      POSTGRES_PASSWORD: ${BOOKING_DB_PASSWORD:-booking_local}
       TZ: Asia/Ho_Chi_Minh
-    ports: ["127.0.0.1:${POSTGRES_PORT:-5433}:5432"]
-    volumes: ["booking_data:/var/lib/postgresql/data"]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U booking -d booking"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
+    ports: ["127.0.0.1:${BOOKING_DB_PORT:-5433}:5432"]
+    volumes: ["booking_db_data:/var/lib/postgresql/data"]
+
+  auth-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: auth_app
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-auth_local}
+      TZ: Asia/Ho_Chi_Minh
+    ports: ["127.0.0.1:${AUTH_DB_PORT:-5434}:5432"]
+    volumes: ["auth_db_data:/var/lib/postgresql/data"]
+
+  trip-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: trip_db
+      POSTGRES_USER: trip_app
+      POSTGRES_PASSWORD: ${TRIP_DB_PASSWORD:-trip_local}
+      TZ: Asia/Ho_Chi_Minh
+    ports: ["127.0.0.1:${TRIP_DB_PORT:-5435}:5432"]
+    volumes: ["trip_db_data:/var/lib/postgresql/data"]
+
+  employee-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: employee_db
+      POSTGRES_USER: employee_app
+      POSTGRES_PASSWORD: ${EMPLOYEE_DB_PASSWORD:-employee_local}
+      TZ: Asia/Ho_Chi_Minh
+    ports: ["127.0.0.1:${EMPLOYEE_DB_PORT:-5436}:5432"]
+    volumes: ["employee_db_data:/var/lib/postgresql/data"]
 
   auth:
     build: {context: ., args: {SERVICE: AuthService}}
@@ -52,9 +86,9 @@ services:
       <<: *discovery
       EUREKA_INSTANCE_HOSTNAME: auth
       SERVER_PORT: 8090
-      DB_URL: jdbc:postgresql://postgres:5432/booking
-      DB_USERNAME: booking
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
+      DB_URL: jdbc:postgresql://auth-db:5432/auth_db
+      DB_USERNAME: auth_app
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_local}
       AUTH_KEY_FILE: /app/keys/auth-rsa.json
       AUTH_ISSUER: ${AUTH_ISSUER:-http://localhost:8090}
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost:8090}
@@ -69,7 +103,7 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     ports: ["127.0.0.1:${AUTH_PORT:-8090}:8090"]
     depends_on:
-      postgres: {condition: service_healthy}
+      auth-db: {condition: service_healthy}
       eureka: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/8090"]
@@ -82,10 +116,12 @@ services:
     environment:
       <<: *jwt
       EUREKA_INSTANCE_HOSTNAME: booking
+      TRIP_INTERNAL_URL: http://trips:8080
+      AUTH_INTERNAL_URL: http://auth:8090
       SERVER_PORT: 8081
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking
-      DB_USERNAME_LOCAL: booking
-      DB_PASSWORD_LOCAL: ${POSTGRES_PASSWORD:-booking_local}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://booking-db:5432/booking_db
+      DB_USERNAME_LOCAL: booking_app
+      DB_PASSWORD_LOCAL: ${BOOKING_DB_PASSWORD:-booking_local}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
       VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
@@ -100,7 +136,7 @@ services:
       BOOKING_SMTP_STARTTLS: ${BOOKING_SMTP_STARTTLS:-true}
     ports: ["127.0.0.1:${BOOKING_PORT:-8081}:8081"]
     depends_on:
-      postgres: {condition: service_healthy}
+      booking-db: {condition: service_healthy}
       auth: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/8081"]
@@ -113,11 +149,14 @@ services:
     environment:
       <<: *jwt
       EUREKA_INSTANCE_HOSTNAME: trips
-      DB_URL: jdbc:postgresql://postgres:5432/booking
-      DB_USERNAME: booking
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
+      BOOKING_INTERNAL_URL: http://booking:8081
+      EMPLOYEE_INTERNAL_URL: http://employees:8082
+      DB_URL: jdbc:postgresql://trip-db:5432/trip_db
+      DB_USERNAME: trip_app
+      DB_PASSWORD: ${TRIP_DB_PASSWORD:-trip_local}
     ports: ["127.0.0.1:${TRIP_PORT:-8080}:8080"]
     depends_on:
+      trip-db: {condition: service_healthy}
       booking: {condition: service_healthy}
 
   employees:
@@ -125,16 +164,21 @@ services:
     environment:
       <<: *jwt
       EUREKA_INSTANCE_HOSTNAME: employees
-      DB_URL: jdbc:postgresql://postgres:5432/booking
-      DB_USERNAME: booking
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-booking_local}
+      TRIP_INTERNAL_URL: http://trips:8080
+      DB_URL: jdbc:postgresql://employee-db:5432/employee_db
+      DB_USERNAME: employee_app
+      DB_PASSWORD: ${EMPLOYEE_DB_PASSWORD:-employee_local}
       # Dashboard tìm Booking/Trip qua registry, không cần URL/cổng cố định.
       DASHBOARD_ORDERS_STATS_URL: ""
       DASHBOARD_BUSES_STATS_URL: ""
     ports: ["127.0.0.1:${EMPLOYEE_PORT:-8082}:8082"]
     depends_on:
+      employee-db: {condition: service_healthy}
       booking: {condition: service_healthy}
 
 volumes:
-  booking_data:
+  booking_db_data:
+  auth_db_data:
+  trip_db_data:
+  employee_db_data:
   auth_keys:

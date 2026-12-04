@@ -2,10 +2,9 @@ package com.nhom.booking.trip.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -17,24 +16,23 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 
 /**
- * Phần dữ liệu chuyến mà Booking cần đọc. TripService sở hữu lịch và phân công;
- * Booking chỉ cập nhật kho ghế sau khi khóa cùng dòng trips trong PostgreSQL.
+ * Booking lưu phần thông tin hành trình để hiển thị vé cũ.
+ * Các trường @Transient chỉ có trong dữ liệu hiện tại lấy từ TripService.
  */
 @Entity
-@Table(name = "trips")
+@Table(name = "trip_snapshots")
 @Getter
 @Setter
 @NoArgsConstructor
 public class Trip {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "trip_code", nullable = false, length = 20)
     private String tripCode;
 
-    @Column(nullable = false, insertable = false, updatable = false)
+    @Transient
     private String status;
 
     @Column(nullable = false, length = 100)
@@ -52,17 +50,23 @@ public class Trip {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
-    @Column(name = "empty_seats", nullable = false)
-    private Integer emptySeats;
+    @Transient
+    private int seatCount;
 
-    @Column(name = "driver_id", insertable = false, updatable = false)
+    @Transient
     private Long driverId;
 
-    @Column(name = "ends_at", insertable = false, updatable = false)
+    @Transient
     private java.time.Instant endsAt;
 
-    @Column(name = "bus_id", insertable = false, updatable = false)
+    @Transient
     private Long busId;
+
+    @Transient
+    private String busStatus;
+
+    @Transient
+    private String seatLayoutVersion;
 
     public Instant departureAt(ZoneId zone) {
         return departureDate.atTime(departureTime).atZone(zone).toInstant();

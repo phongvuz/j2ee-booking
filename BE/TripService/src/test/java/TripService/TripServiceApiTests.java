@@ -53,6 +53,7 @@ import org.springframework.test.web.servlet.MvcResult;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TripApiFixtures.class)
 class TripServiceApiTests {
 
     private static final TestTokenIssuer ISSUER = new TestTokenIssuer();
@@ -143,6 +144,7 @@ class TripServiceApiTests {
 
     @BeforeEach
     void cleanDatabase() {
+        dispatchDb.sql("DELETE FROM orders").update();
         tripRepository.deleteAllInBatch();
         busRepository.deleteAllInBatch();
     }
@@ -383,7 +385,12 @@ class TripServiceApiTests {
         // Simulate inventory already changed by the booking workflow.
         Trip trip = tripRepository.saveAndFlush(new Trip("VN01", busRepository.findById(firstBus).orElseThrow(),
                 "SGN", "DLT", LocalDate.of(2026, 12, 1), LocalTime.of(21, 0),
-                new BigDecimal("300000.00"), 20));
+                new BigDecimal("300000.00")));
+        dispatchDb.sql("UPDATE trips SET empty_seats = 20 WHERE id = ?").param(trip.getId()).update();
+        dispatchDb.sql("""
+                INSERT INTO orders(pnr_code, customer_name, customer_phone, trip_id, total_price, status, original_seats, expires_at)
+                VALUES ('OCCUPIED', 'Test', '0900000000', ?, 600000, 'PAID', '1A1,1B1', now())
+                """).param(trip.getId()).update();
 
         mvc.perform(put("/api/trips/{id}", trip.getId()).contentType(MediaType.APPLICATION_JSON)
                         .content(tripJson("VN01", firstBus, "SGN", "DLT", "2026-12-01", "21:00:00")))
@@ -393,7 +400,7 @@ class TripServiceApiTests {
                         .content(tripJson("VN01", secondBus, "SGN", "DLT", "2026-12-01", "21:00:00")))
                 .andExpect(status().isConflict());
         mvc.perform(delete("/api/trips/{id}", trip.getId())).andExpect(status().isConflict());
-        assertThat(tripRepository.findById(trip.getId()).orElseThrow().getEmptySeats()).isEqualTo(20);
+        mvc.perform(get("/api/trips/{id}", trip.getId())).andExpect(jsonPath("$.emptySeats").value(20));
     }
 
     private long createBus(String code, String plate, int seats, BusStatus busStatus) throws Exception {

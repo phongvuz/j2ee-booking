@@ -12,6 +12,7 @@ const { createServer: createTcpServer } = require('node:net');
 const { mkdirSync, openSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { token } = require('./local-auth.cjs');
+const { testDatabases } = require('./service-databases.cjs');
 const { createGoogleFixture } = require('./google-fixture.cjs');
 const { runAuthScenarios } = require('./auth-scenarios.cjs');
 const { runWebScenarios } = require('./web-scenarios.cjs');
@@ -50,18 +51,9 @@ async function main() {
   await run(pg('initdb'), ['-D', pgData, '-U', 'booking', '-A', 'trust', '--encoding=UTF8', '--locale=C'], { stdio: ['ignore', pgLog, pgLog] });
   await run(pg('pg_ctl'), ['-D', pgData, '-l', join(work, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${pgPort}`, '-w', 'start']);
   pgStarted = true;
-  const sql = statement => new Promise((accept, reject) => {
-    let data = '';
-    // stdin UTF-8 tránh mất dấu tiếng Việt khi psql đọc argv qua code page Windows.
-    const child = spawn(pg('psql'), ['-h', '127.0.0.1', '-p', String(pgPort), '-U', 'booking', '-d', 'booking_test', '-v', 'ON_ERROR_STOP=1', '-At', '-f', '-'],
-      { windowsHide: true, env: { ...process.env, PGCLIENTENCODING: 'UTF8' } });
-    child.stdin.end(Buffer.from(statement, 'utf8'));
-    child.stdout.on('data', chunk => data += chunk);
-    child.stderr.on('data', chunk => process.stderr.write(chunk));
-    child.once('error', reject);
-    child.once('exit', code => code === 0 ? accept(data.trim()) : reject(new Error('SQL fixture failed')));
-  });
-  await run(pg('psql'), ['-h', '127.0.0.1', '-p', String(pgPort), '-U', 'booking', '-d', 'postgres', '-c', 'CREATE DATABASE booking_test']);
+  const databases = await testDatabases(pg('psql'), pgPort);
+  const sql = statement => databases.sql('auth', statement);
+  const testTripDb = databases.env('trips');
 
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const kid = randomUUID();
@@ -82,13 +74,11 @@ async function main() {
   }
   let admin = jwt('ADMIN');
   const jwks = `${issuer}/.well-known/jwks.json`;
-  const env = { ...process.env, DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
+  const env = { ...process.env, TEST_DB_URL: testTripDb.DB_URL, TEST_DB_USERNAME: testTripDb.DB_USERNAME, TEST_DB_PASSWORD: '',
     EUREKA_ENABLED: String(eurekaEnabled), EUREKA_SERVER_URL: `${base('eureka')}/eureka/`,
     EUREKA_INSTANCE_HOSTNAME: '127.0.0.1', EUREKA_FETCH_INTERVAL_SECONDS: '2',
     SPRING_CLOUD_LOADBALANCER_CACHE_ENABLED: 'false',
-    SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`, DB_USERNAME: 'booking', DB_PASSWORD: '',
-    DB_USERNAME_LOCAL: 'booking', DB_PASSWORD_LOCAL: '', TEST_DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
-    TEST_DB_USERNAME: 'booking', TEST_DB_PASSWORD: '', TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: jwks,
+    INTERNAL_SERVICE_TOKEN: randomUUID(), TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: jwks,
     EMPLOYEE_JWT_ISSUER: issuer, EMPLOYEE_JWT_JWKS_URI: jwks, JWT_ISSUER: issuer, JWT_JWKS_URI: jwks, BOOKING_JWT_ISSUER: issuer, BOOKING_JWT_JWKS_URI: jwks,
     AUTH_ISSUER: issuer, AUTH_PUBLIC_URL: issuer, AUTH_KEY_FILE: keyFile,
     AUTH_FRONTEND_CALLBACK_URL: frontendCallback, GOOGLE_LOGIN_ENABLED: 'true',
@@ -112,12 +102,14 @@ async function main() {
   }
   async function start(service, name, extra = {}) {
     const log = openSync(join(work, `${service}.log`), 'w');
-    const child = spawn('java', ['-Xmx256m', '-jar', join(root, 'BE', service, 'target', service === 'booking-service' ? 'booking-0.0.1-SNAPSHOT.jar' : `${service}-0.0.1-SNAPSHOT.jar`)],
-      { windowsHide: true, env: { ...env, SERVER_PORT: String(ports[name]), ...extra }, stdio: ['ignore', log, log] });
+    const child = spawn('java', ['-Xmx256m', '-XX:ActiveProcessorCount=2', '-XX:TieredStopAtLevel=1', '-jar',
+      join(root, 'BE', service, 'target', service === 'booking-service' ? 'booking-0.0.1-SNAPSHOT.jar' : `${service}-0.0.1-SNAPSHOT.jar`)],
+      { windowsHide: true, env: { ...env, ...databases.env(name), TRIP_INTERNAL_URL: base('trips'),
+        BOOKING_INTERNAL_URL: base('booking'), EMPLOYEE_INTERNAL_URL: base('employees'), AUTH_INTERNAL_URL: base('auth'), SERVER_PORT: String(ports[name]), ...extra }, stdio: ['ignore', log, log] });
     children.push(child);
     let launchError;
     child.once('error', error => launchError = error);
-    for (let attempt = 0; attempt < 180; attempt++) {
+    for (let attempt = 0; attempt < 360; attempt++) {
       if (launchError || child.exitCode !== null || child.signalCode !== null) throw launchError || new Error(`${service} stopped; see ${work}`);
       try { await fetch(base(name), { signal: AbortSignal.timeout(500) }); return child; } catch { await sleep(500); }
     }
@@ -137,9 +129,7 @@ async function main() {
     EUREKA_SERVER_USE_READ_ONLY_RESPONSE_CACHE: 'false',
   });
   const authProcess = await start('AuthService', 'auth'); // Auth chạy migration trước các service nghiệp vụ.
-  // Giữ users/ID/bootstrap; chỉ dọn dữ liệu xe/chuyến/đơn demo trong database thử này.
-  await sql('TRUNCATE order_seats, orders, trip_seat_holds, bus_employees, trips, buses, employees RESTART IDENTITY CASCADE');
-  await sql("INSERT INTO users(username,password_hash,role) VALUES ('integration-client','unused','CLIENT')");
+  await databases.sql('auth', "INSERT INTO users(username,password_hash,role) VALUES ('integration-client','unused','CLIENT')");
   for (let attempt = 0; attempt < 30; attempt++) {
     const response = await fetch(base('auth') + '/api/auth/login', { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: env.AUTH_ADMIN_USERNAME, password: env.AUTH_ADMIN_PASSWORD }) });
@@ -154,6 +144,7 @@ async function main() {
     DASHBOARD_ORDERS_STATS_URL: eurekaEnabled ? '' : `${base('booking')}/api/v1/orders/stats`,
     DASHBOARD_BUSES_STATS_URL: eurekaEnabled ? '' : `${base('trips')}/api/buses/stats`,
   });
+  await databases.verify();
   if (eurekaEnabled) await waitForDiscovery({ base, admin });
   const accounts = await runAuthScenarios({ request, base, sql, google, frontendCallback });
   if (webEnabled) {
@@ -186,7 +177,7 @@ async function main() {
   await request('booking', 'GET', `/api/v1/customer/orders/${order.id}`, undefined, 200, accounts.alice.accessToken);
   await request('booking', 'GET', `/api/v1/customer/orders/${order.id}`, undefined, 404, accounts.bob.accessToken);
   await request('booking', 'DELETE', `/api/v1/customer/orders/${order.id}`, undefined, 404, accounts.bob.accessToken);
-  await sql(`UPDATE trips SET departure_date = CURRENT_DATE - 1 WHERE id=${trip.id}`);
+  await databases.sql('trips', `UPDATE trips SET departure_date = CURRENT_DATE - 1 WHERE id=${trip.id}`);
   await request('booking', 'DELETE', `/api/v1/customer/orders/${order.id}`, undefined, 409, accounts.alice.accessToken);
   await request('booking', 'DELETE', `/api/v1/orders/${order.id}`, undefined, 409, accounts.alice.accessToken);
   const password = 'Role-test-password-123';

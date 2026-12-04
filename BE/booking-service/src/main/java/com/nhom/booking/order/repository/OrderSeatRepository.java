@@ -9,6 +9,8 @@ import java.util.Collection;
 import java.util.List;
 
 public interface OrderSeatRepository extends JpaRepository<OrderSeat, Long> {
+    @Query("select count(s) from OrderSeat s where s.tripId = :id and s.status <> CANCELLED")
+    int countActiveSeats(@Param("id") long id);
 
     /** Ghế của vé PENDING hoặc PAID đang chặn bán lại. */
     @Query("select s.seatCode from OrderSeat s where s.tripId = :tripId and s.status <> CANCELLED order by s.seatCode")

@@ -11,7 +11,6 @@ import com.nhom.booking.order.entity.OrderSeat;
 import com.nhom.booking.order.entity.OrderStatus;
 import com.nhom.booking.payment.entity.PaymentMethod;
 import com.nhom.booking.trip.entity.Trip;
-import com.nhom.booking.order.entity.User;
 import com.nhom.booking.common.exception.DuplicateResourceException;
 import com.nhom.booking.common.exception.InvalidStateException;
 import com.nhom.booking.common.exception.ResourceNotFoundException;
@@ -23,7 +22,8 @@ import com.nhom.booking.order.repository.OrderRepository;
 import com.nhom.booking.order.repository.OrderSeatRepository;
 import com.nhom.booking.trip.repository.SeatHoldRepository;
 import com.nhom.booking.trip.repository.TripRepository;
-import com.nhom.booking.order.repository.UserRepository;
+import com.nhom.booking.order.service.AuthClient;
+import com.nhom.booking.trip.service.TripClient;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Root;
@@ -59,7 +59,8 @@ public class OrderServiceImpl implements OrderService {
     private final OrderSeatRepository orderSeatRepository;
     private final TripRepository tripRepository;
     private final SeatHoldRepository seatHoldRepository;
-    private final UserRepository userRepository;
+    private final AuthClient accounts;
+    private final TripClient trips;
     private final PnrGenerator pnrGenerator;
     private final OrderMapper orderMapper;
     private final Clock clock;
@@ -91,7 +92,7 @@ public class OrderServiceImpl implements OrderService {
             List<Predicate> predicates = new ArrayList<>();
 
             if (ownerId != null) {
-                predicates.add(cb.equal(root.get("user").get("id"), ownerId));
+                predicates.add(cb.equal(root.get("userId"), ownerId));
             }
             if (filters != null) {
                 addOrderFilters(filters, root, cb, predicates);
@@ -143,10 +144,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public BookedSeatsDTO getBookedSeats(Long tripId) {
-        Trip trip = tripRepository.findById(tripId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy chuyến xe với id: " + tripId
-                ));
+        Trip trip = trips.get(tripId);
 
         List<String> bookedSeats =
                 orderSeatRepository.findSeatCodesByTripId(tripId);
@@ -154,7 +152,7 @@ public class OrderServiceImpl implements OrderService {
         return new BookedSeatsDTO(
                 tripId,
                 bookedSeats,
-                trip.getEmptySeats()
+                trip.getSeatCount() - bookedSeats.size()
         );
     }
 
@@ -170,14 +168,10 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalArgumentException("Danh sách ghế bị trùng nhau");
         }
 
-        User user = ownerId == null ? null : userRepository.findById(ownerId)
-                .filter(account -> "CLIENT".equals(account.getRole()))
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản đặt vé"));
-
-        // Khóa dòng chuyến: các lần đặt/hủy cùng chuyến sẽ được xử lý lần lượt
-        Trip trip = tripRepository.findByIdForUpdate(request.getTripId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy chuyến xe với id: " + request.getTripId()));
+        if (ownerId != null && !accounts.canBook(ownerId)) {
+            throw new ResourceNotFoundException("Không tìm thấy tài khoản đặt vé");
+        }
+        Trip trip = trips.lock(request.getTripId());
 
         Instant now = clock.instant();
         Instant departureTime = trip.departureAt(clock.getZone());
@@ -185,15 +179,16 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalArgumentException("Chuyến xe đã đóng hoặc khởi hành, không thể đặt vé");
         }
 
-        if (trip.getEmptySeats() < seatCodes.size()) {
-            throw new IllegalArgumentException("Chuyến này chỉ còn " + trip.getEmptySeats() + " ghế trống");
+        int remaining = trip.getSeatCount() - orderSeatRepository.countActiveSeats(trip.getId());
+        if (remaining < seatCodes.size()) {
+            throw new IllegalArgumentException("Chuyến này chỉ còn " + remaining + " ghế trống");
         }
 
         List<String> takenSeats = orderSeatRepository.findTakenSeatCodes(trip.getId(), seatCodes);
         if (!takenSeats.isEmpty()) {
             throw new DuplicateResourceException("Ghế đã có người đặt: " + String.join(", ", takenSeats));
         }
-        seatHoldRepository.claimForBooking(trip.getId(), trip.getBusId(), seatCodes, request.getHoldOwnerToken(), request.isRequireHold());
+        seatHoldRepository.claimForBooking(trip, seatCodes, request.getHoldOwnerToken(), request.isRequireHold());
 
         Order order = new Order();
         order.setPnrCode(generateUniquePnr());
@@ -203,8 +198,8 @@ public class OrderServiceImpl implements OrderService {
         if (email != null && !email.isBlank()) {
             order.setCustomerEmail(email.trim());
         }
-        order.setTrip(trip);
-        order.setUser(user);
+        order.setTrip(tripRepository.save(trip));
+        order.setUserId(ownerId);
         order.setProcessedBy(staffSubject);
         order.setTotalPrice(trip.getPrice().multiply(BigDecimal.valueOf(seatCodes.size())));
         order.setOriginalSeats(String.join(",", seatCodes));
@@ -222,8 +217,6 @@ public class OrderServiceImpl implements OrderService {
             seat.setUnitPrice(trip.getPrice());
             order.getSeats().add(seat);
         }
-
-        trip.setEmptySeats(trip.getEmptySeats() - seatCodes.size());
 
         try {
             // Index duy nhất của vé còn hiệu lực chặn trùng ghế.
@@ -261,7 +254,7 @@ public class OrderServiceImpl implements OrderService {
         if (ownerId != null && !trip.canBookAt(clock.instant(), clock.getZone())) {
             throw new InvalidStateException("Chỉ có thể tự hủy vé trước giờ xuất bến của chuyến đang mở bán.");
         }
-        cancelAndReleaseSeats(order, trip, activeTickets, staffSubject);
+        cancelAndReleaseSeats(order, activeTickets, staffSubject);
     }
 
     @Override
@@ -272,7 +265,8 @@ public class OrderServiceImpl implements OrderService {
         if (ticket.getStatus() == OrderStatus.CANCELLED) {
             throw new InvalidStateException("Vé đã được hủy trước đó.");
         }
-        cancelAndReleaseSeats(order, lockTrip(order), List.of(ticket), staffSubject);
+        lockTrip(order);
+        cancelAndReleaseSeats(order, List.of(ticket), staffSubject);
         orderRepository.flush();
         return orderMapper.toDTO(order);
     }
@@ -294,10 +288,10 @@ public class OrderServiceImpl implements OrderService {
         if (order.paymentExpiredAt(now) || !trip.canBookAt(now, clock.getZone())) {
             throw new InvalidStateException("Đơn đã hết hạn hoặc chuyến đã đóng hay khởi hành.");
         }
-        if (trip.getEmptySeats() < 1 || !orderSeatRepository.findTakenSeatCodes(trip.getId(), List.of(ticket.getSeatCode())).isEmpty()) {
+        if (!orderSeatRepository.findTakenSeatCodes(trip.getId(), List.of(ticket.getSeatCode())).isEmpty()) {
             throw new DuplicateResourceException("Ghế không còn trống.");
         }
-        seatHoldRepository.claimForBooking(trip.getId(), trip.getBusId(), List.of(ticket.getSeatCode()), null, false);
+        seatHoldRepository.claimForBooking(trip, List.of(ticket.getSeatCode()), null, false);
 
         OrderStatus nextStatus = cancellation.getRefundedAt() == null ? cancellation.getPreviousStatus() : OrderStatus.PENDING;
         ticket.setStatus(nextStatus);
@@ -306,7 +300,6 @@ public class OrderServiceImpl implements OrderService {
             ticket.setLastPaidAt(null);
         }
         cancellation.restore(now, staffSubject);
-        trip.setEmptySeats(trip.getEmptySeats() - 1);
         order.setProcessedBy(staffSubject);
         order.ticketsChanged();
         return orderMapper.toDTO(order);
@@ -350,7 +343,8 @@ public class OrderServiceImpl implements OrderService {
             // đọc lại sau khi khóa: nếu vừa được thanh toán hoặc hủy thì bỏ qua
             if (order.getStatus() == OrderStatus.PENDING && order.paymentExpiredAt(clock.instant())) {
                 var pendingTickets = order.getSeats().stream().filter(ticket -> ticket.getStatus() == OrderStatus.PENDING).toList();
-                cancelAndReleaseSeats(order, lockTrip(order), pendingTickets, null);
+                lockTrip(order);
+                cancelAndReleaseSeats(order, pendingTickets, null);
             }
         });
     }
@@ -368,7 +362,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private void checkOwner(Order order, Long ownerId) {
-        if (ownerId != null && (order.getUser() == null || !ownerId.equals(order.getUser().getId()))) {
+        if (ownerId != null && !ownerId.equals(order.getUserId())) {
             throw orderNotFound(order.getId());
         }
     }
@@ -391,17 +385,14 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private Trip lockTrip(Order order) {
-        Long tripId = order.getTrip().getId();
-        return tripRepository.findByIdForUpdate(tripId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến xe với id: " + tripId));
+        return trips.lock(order.getTrip().getId());
     }
 
-    private void cancelAndReleaseSeats(Order order, Trip trip, List<OrderSeat> tickets, String staffSubject) {
+    private void cancelAndReleaseSeats(Order order, List<OrderSeat> tickets, String staffSubject) {
         Instant now = clock.instant();
         for (OrderSeat ticket : tickets) {
             ticket.cancel(now, staffSubject);
         }
-        trip.setEmptySeats(trip.getEmptySeats() + tickets.size());
         if (staffSubject != null) {
             order.setProcessedBy(staffSubject);
         }

@@ -7,14 +7,14 @@ import TripService.trip.repository.TripSalesRepository.Ticket;
 import java.util.List;
 
 /** The caller reads this snapshot while holding the trip lock. */
-public record TripSales(List<Ticket> tickets, boolean liveHold, boolean seatsTaken) {
+public record TripSales(List<Ticket> tickets, boolean liveHold) {
 
     public boolean hasHistory() {
-        return seatsTaken || !tickets.isEmpty();
+        return !tickets.isEmpty();
     }
 
     public boolean hasActiveTickets() {
-        return seatsTaken || tickets.stream().anyMatch(ticket -> !"CANCELLED".equals(ticket.status()));
+        return tickets.stream().anyMatch(ticket -> !"CANCELLED".equals(ticket.status()));
     }
 
     public boolean hasHolds() {
@@ -37,7 +37,6 @@ public record TripSales(List<Ticket> tickets, boolean liveHold, boolean seatsTak
                 || !old.getSeatLayoutVersion().equals(next.getSeatLayoutVersion())) {
             throw new BusinessConflictException("Ticket history requires the same capacity and seat layout.");
         }
-        if (tickets.isEmpty()) throw new BusinessConflictException("Ticket history is missing for occupied seats.");
         for (Ticket ticket : tickets) {
             if (ticket.seats() == null || ticket.seats().isBlank()) {
                 throw new BusinessConflictException("The original seats of this ticket cannot be verified.");

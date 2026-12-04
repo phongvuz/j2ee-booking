@@ -12,7 +12,7 @@ spring:
         default_schema: tripservice_lifecycle_test
   flyway:
     default-schema: tripservice_lifecycle_test
-    locations: classpath:booking-test-migrations
+    locations: classpath:booking-test-migrations,classpath:trip-test-migrations
   sql:
     init:
       mode: never

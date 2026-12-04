@@ -1,16 +1,15 @@
 # AuthService — đăng nhập và phân quyền
 
 Ứng dụng Spring Boot 4.2.0, Java 21, cổng mặc định **8090**. Giữ phiên bản Spring Boot
-của khung ứng dụng đã tạo. Auth dùng PostgreSQL chung với Booking để giữ nguyên
-`users.id` và mọi `orders.user_id` hiện có.
+của khung ứng dụng đã tạo. Auth sở hữu database `auth_db`. Booking giữ `userId` đã cấp và kiểm tra tài khoản qua API nội bộ.
 
 ## Chạy trên máy cá nhân
 
 Trong terminal tại `BE/AuthService`, khai báo database rồi chạy Maven:
 
 ```powershell
-$env:DB_URL = 'jdbc:postgresql://localhost:5432/booking'
-$env:DB_USERNAME = 'booking'
+$env:DB_URL = 'jdbc:postgresql://localhost:5434/auth_db'
+$env:DB_USERNAME = 'auth_app'
 $env:DB_PASSWORD = '<mat-khau-database>'
 $env:AUTH_ISSUER = 'http://localhost:8090'
 $env:AUTH_PUBLIC_URL = 'http://localhost:8090'
@@ -228,11 +227,8 @@ vẫn yêu cầu ADMIN. Tra cứu công khai PNR + điện thoại giữ nguyên
 
 ## Migration và kiểm thử
 
-Migration nằm tập trung tại `BE/booking-service/src/main/resources/db/migration/`.
-Maven đóng gói cùng nguồn SQL vào AuthService; Auth và Booking dùng chung lịch sử
-Flyway. V11 giữ ID, cho passwordHash nullable, bổ sung hồ sơ, identity, refresh và mã OAuth.
-Không sửa V1–V10 đã áp dụng. Username/email khác hoa thường bị chặn bằng unique index;
-database cũ có username chỉ khác hoa thường cần đối soát trước khi áp dụng V11.
+AuthService chạy migration riêng tại `src/main/resources/db/owned`.
+Xem [cách chép dữ liệu từ database dùng chung cũ](../db/README.md).
 
 Chạy `mvn test` tại AuthService cho kiểm thử khóa, mật khẩu và PKCE.
 Chạy `node BE/tests/auth-integration.cjs` từ gốc repo để build sạch và chạy **bốn JAR thật**
@@ -249,4 +245,4 @@ Kết quả kiểm thử và phạm vi bàn giao: [nghiệm thu AuthService](../
 
 Sau khi ghép main, Booking nhận BOOKING_JWT_ISSUER và BOOKING_JWT_JWKS_URI.
 Các package Booking đã đổi sang common/order/payment/trip; URL khách giữ tương thích.
-Nếu database đã chạy V6 Auth cũ, đối chiếu lịch sử trước khi áp dụng dãy V1–V11 mới.
+Dữ liệu V12 cũ có thể chép sang `auth_db` bằng [quy trình chuyển dữ liệu](../db/README.md).

@@ -16,7 +16,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import org.hibernate.annotations.Formula;
+import jakarta.persistence.Transient;
 
 @Entity
 @Table(name = "trips")
@@ -48,8 +48,11 @@ public class Trip {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
-    @Column(name = "empty_seats", nullable = false)
-    private int emptySeats;
+    @Transient
+    private int bookedSeats;
+
+    @Transient
+    private int heldSeats;
 
     @Column(name = "driver_id")
     private Long driverId;
@@ -64,13 +67,6 @@ public class Trip {
 
     public Long getDriverId() { return driverId; }
     public java.time.Instant getEndsAt() { return endsAt; }
-
-    // Ghế chưa bán vẫn có thể đang được một khách khác giữ trong lúc chọn vé.
-    @Formula("""
-            {alias}.empty_seats - (select count(*) from trip_seat_holds h
-            where h.trip_id = {alias}.id and h.expires_at > statement_timestamp())
-            """)
-    private int availableSeats;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -94,12 +90,12 @@ public class Trip {
     }
 
     public Trip(String tripCode, Bus bus, String departure, String destination, LocalDate departureDate,
-            LocalTime departureTime, BigDecimal price, int emptySeats) {
-        updateDetails(tripCode, bus, departure, destination, departureDate, departureTime, price, emptySeats);
+            LocalTime departureTime, BigDecimal price) {
+        updateDetails(tripCode, bus, departure, destination, departureDate, departureTime, price);
     }
 
     public void updateDetails(String tripCode, Bus bus, String departure, String destination,
-            LocalDate departureDate, LocalTime departureTime, BigDecimal price, int emptySeats) {
+            LocalDate departureDate, LocalTime departureTime, BigDecimal price) {
         this.tripCode = tripCode;
         this.bus = bus;
         this.departure = departure;
@@ -107,7 +103,6 @@ public class Trip {
         this.departureDate = departureDate;
         this.departureTime = departureTime;
         this.price = price;
-        this.emptySeats = emptySeats;
     }
 
     public Long getId() { return id; }
@@ -118,6 +113,11 @@ public class Trip {
     public LocalDate getDepartureDate() { return departureDate; }
     public LocalTime getDepartureTime() { return departureTime; }
     public BigDecimal getPrice() { return price; }
-    public int getEmptySeats() { return emptySeats; }
-    public int getAvailableSeats() { return availableSeats; }
+    public void applySeatCounts(int booked, int held) {
+        this.bookedSeats = booked;
+        this.heldSeats = held;
+    }
+
+    public int getEmptySeats() { return Math.max(0, bus.getSeatCount() - bookedSeats); }
+    public int getAvailableSeats() { return Math.max(0, getEmptySeats() - heldSeats); }
 }

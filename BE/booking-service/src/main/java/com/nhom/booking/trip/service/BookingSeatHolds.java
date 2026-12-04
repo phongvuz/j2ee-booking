@@ -1,0 +1,83 @@
+package com.nhom.booking.trip.service;
+
+import com.nhom.booking.common.exception.DuplicateResourceException;
+import com.nhom.booking.trip.entity.Trip;
+import com.nhom.booking.trip.repository.SeatHoldRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import java.util.List;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** A trusted client supplies an unguessable owner token for one seat-selection session. */
+@Service
+@Transactional
+public class BookingSeatHolds {
+    private final TripClient trips;
+    private final SeatHoldRepository seats;
+    private final JdbcClient db;
+    private final Clock clock;
+
+    public BookingSeatHolds(TripClient trips, SeatHoldRepository seats, JdbcClient db, Clock clock) {
+        this.trips = trips;
+        this.seats = seats;
+        this.db = db;
+        this.clock = clock;
+    }
+
+    public Instant hold(long id, String seat, UUID owner) {
+        Trip trip = trips.lock(id);
+        Instant departure = trip.getDepartureDate().atTime(trip.getDepartureTime()).atZone(clock.getZone()).toInstant();
+        Instant now = clock.instant();
+        if (trip.getDriverId() == null || trip.getEndsAt() == null || !"OPEN".equals(trip.getStatus()) || !"ACTIVE".equals(trip.getBusStatus())
+                || !departure.isAfter(now)) {
+            throw new DuplicateResourceException("Trip is not bookable.");
+        }
+        seats.validateSeat(trip, seat);
+        boolean booked = db.sql("""
+                SELECT EXISTS (SELECT 1 FROM order_seats WHERE trip_id = ? AND seat_code = ? AND status <> 'CANCELLED')
+                """)
+                .params(id, seat).query(Boolean.class).single();
+        if (booked) throw new DuplicateResourceException("Seat is already booked.");
+
+        db.sql("DELETE FROM trip_seat_holds WHERE trip_id = ? AND expires_at <= statement_timestamp()")
+                .param(id).update();
+        int otherHeld = db.sql("SELECT count(*) FROM trip_seat_holds WHERE trip_id = ? AND owner_token = ? AND seat_code <> ?")
+                .params(id, owner, seat).query(Integer.class).single();
+        if (otherHeld >= 5) throw new DuplicateResourceException("A session can hold up to five seats.");
+
+        Instant expiry = now.plus(Duration.ofMinutes(5));
+        if (expiry.isAfter(departure)) expiry = departure;
+        int updated = db.sql("""
+                INSERT INTO trip_seat_holds(trip_id, seat_code, owner_token, expires_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT (trip_id, seat_code) DO UPDATE SET expires_at = excluded.expires_at
+                WHERE trip_seat_holds.owner_token = excluded.owner_token
+                """).params(id, seat, owner, OffsetDateTime.ofInstant(expiry, clock.getZone())).update();
+        if (updated == 0) throw new DuplicateResourceException("Seat is held by another session.");
+        return expiry;
+    }
+
+    public void release(long id, String seat, UUID owner) {
+        trips.lock(id);
+        db.sql("DELETE FROM trip_seat_holds WHERE trip_id = ? AND seat_code = ? AND owner_token = ?")
+                .params(id, seat, owner).update();
+    }
+
+    public record SeatState(String seat, boolean booked, boolean mine) {}
+
+    @Transactional(readOnly = true)
+    public List<SeatState> availability(long tripId, UUID owner) {
+        return db.sql("""
+                SELECT seat_code, true AS booked, false AS mine FROM order_seats
+                WHERE trip_id = :trip AND status <> 'CANCELLED'
+                UNION ALL
+                SELECT seat_code, false, COALESCE(owner_token = CAST(:owner AS uuid), false)
+                FROM trip_seat_holds WHERE trip_id = :trip AND expires_at > statement_timestamp()
+                """).param("trip", tripId).param("owner", owner, java.sql.Types.OTHER)
+                .query((rs, row) -> new SeatState(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3))).list();
+    }
+}

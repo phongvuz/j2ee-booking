@@ -7,7 +7,7 @@ Prisma/MySQL và các route handler cũ đã được gỡ. Bảng dưới lưu 
 
 Backend B cung cấp Trips/Buses/Employees/Dashboard và làm đầu mối Compose, hợp đồng
 và kiểm thử tích hợp. Booking/Orders A sở hữu đơn, ghế đã đặt và tiền đã chốt.
-Spring dùng chung PostgreSQL cho khóa giao dịch giữa các service.
+Mỗi service sở hữu database PostgreSQL riêng. Spring trao đổi dữ liệu và phối hợp thao tác qua API nội bộ.
 
 ## Quy ước đã chốt cho adapter BFF
 

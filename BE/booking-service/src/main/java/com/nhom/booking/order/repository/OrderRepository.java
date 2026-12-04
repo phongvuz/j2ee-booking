@@ -19,20 +19,20 @@ import java.util.Optional;
 
 public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
 
-    // Nạp luôn trip và user trong 1 câu query để tránh N+1
+    // Nạp thông tin hành trình cục bộ cùng đơn để tránh N+1.
     @Override
-    @EntityGraph(attributePaths = {"trip", "user"})
+    @EntityGraph(attributePaths = "trip")
     Optional<Order> findById(Long id);
 
     @Override
-    @EntityGraph(attributePaths = {"trip", "user"})
+    @EntityGraph(attributePaths = "trip")
     Page<Order> findAll(Specification<Order> spec, Pageable pageable);
 
     @EntityGraph(attributePaths = "trip")
     List<Order> findTop6ByOrderByBookingDateDescIdDesc();
 
     /** Tra cứu vé: phải khớp cả PNR (không phân biệt hoa/thường) và số điện thoại. */
-    @EntityGraph(attributePaths = {"trip", "user"})
+    @EntityGraph(attributePaths = "trip")
     Optional<Order> findByPnrCodeIgnoreCaseAndCustomerPhone(String pnrCode, String customerPhone);
 
     /** Khóa dòng đơn khi sửa / thanh toán / hủy để hai thao tác cùng lúc không đè nhau. */

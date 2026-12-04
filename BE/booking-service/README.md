@@ -15,13 +15,13 @@ Chạy kiểm thử bằng `mvn test` tại thư mục này.
 - Lỗi trả về dạng: `{ "status": 404, "error": "Not Found", "message": "...", "details": {...} }`
   - `ResourceNotFoundException` -> 404, `DuplicateResourceException` -> 409, `IllegalArgumentException` -> 400.
 - Database do **Flyway** quản lý, Hibernate chỉ `validate`:
-  - `V1__create_tables.sql`: bảng; `V2__seed_data.sql`: dữ liệu mẫu (ngày đi chuyến mẫu = hôm nay + 7).
-  - Giữ các migration đã áp dụng. Chi tiết thứ tự V1–V9 xem [hướng dẫn BE](../README.md).
+  - `src/main/resources/db/owned` tạo schema riêng trong `booking_db`.
+  - Xem [hướng dẫn database](../db/README.md) để chuyển dữ liệu cũ sang schema mới.
 - CORS: mặc định cho phép `http://localhost:3000` (Next.js). Đổi bằng biến `CORS_ALLOWED_ORIGINS`.
 
 ## A2 · Quyền đơn và khách vãng lai
 
-Spring Security xác thực `Authorization: Bearer <token>` bằng khóa RS256 từ `BOOKING_JWT_JWKS_URI`. Token cần đúng `BOOKING_JWT_ISSUER`, có hạn và có audience `BOOKING_JWT_AUDIENCE` (mặc định `booking-service`). Với `role=CLIENT`, `sub` là `users.id` của tài khoản trong PostgreSQL. Với `STAFF` hoặc `ADMIN`, `sub` xác định nhân viên xử lý. Trên PowerShell đặt biến theo dạng `$env:BOOKING_JWT_ISSUER = "https://auth.example.com"`.
+Spring Security xác thực `Authorization: Bearer <token>` bằng khóa RS256 từ `BOOKING_JWT_JWKS_URI`. Token cần đúng `BOOKING_JWT_ISSUER`, có hạn và có audience `BOOKING_JWT_AUDIENCE` (mặc định `booking-service`). Với `role=CLIENT`, `sub` là `users.id` của tài khoản tại AuthService. Với `STAFF` hoặc `ADMIN`, `sub` xác định nhân viên xử lý. Trên PowerShell đặt biến theo dạng `$env:BOOKING_JWT_ISSUER = "https://auth.example.com"`.
 
 `OrderController` đọc danh tính từ JWT. `OrderService` lọc lịch sử theo chủ đơn và kiểm tra lại khi xem hoặc hủy. `V3__order_access.sql` cho phép `user_id` rỗng với đơn vãng lai và thêm `processed_by` lưu người xử lý gần nhất. Đơn vãng lai được tra cứu qua PNR và số điện thoại khi khách đăng ký tài khoản sau đó.
 

@@ -17,7 +17,6 @@ import java.util.List;
 @Mapper(componentModel = "spring")
 public interface OrderMapper {
 
-    @Mapping(target = "userId", source = "user.id")
     @Mapping(target = "tripId", source = "trip.id")
     @Mapping(target = "tripCode", source = "trip.tripCode")
     @Mapping(target = "departure", source = "trip.departure")

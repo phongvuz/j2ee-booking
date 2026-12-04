@@ -5,7 +5,7 @@ import com.nhom.booking.order.dto.OrderDashboardStats.Period;
 import com.nhom.booking.order.mapper.OrderMapper;
 import com.nhom.booking.order.repository.OrderDashboardRepository;
 import com.nhom.booking.order.repository.OrderRepository;
-import com.nhom.booking.order.repository.UserRepository;
+import com.nhom.booking.trip.service.TripClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -27,7 +27,8 @@ public class OrderDashboardService {
 
     private final OrderDashboardRepository dashboard;
     private final OrderRepository orders;
-    private final UserRepository users;
+    private final AuthClient users;
+    private final TripClient trips;
     private final OrderMapper mapper;
     private final Clock clock;
 
@@ -51,10 +52,14 @@ public class OrderDashboardService {
             monthly.put(month, add(monthly.getOrDefault(month, zero(month)), value));
             total = add(total, value);
         }
-        var position = dashboard.position(clock.instant());
+        var now = clock.instant();
+        var pending = dashboard.pendingByTrip(now);
+        var bookable = trips.bookable(pending.stream().map(OrderDashboardRepository.Pending::getTripId).toList(), now);
+        var due = pending.stream().filter(row -> bookable.contains(row.getTripId()))
+                .map(OrderDashboardRepository.Pending::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         var recent = orders.findTop6ByOrderByBookingDateDescIdDesc().stream().map(mapper::toRecentOrder).toList();
         return new OrderDashboardStats(total.revenueVnd(), total.ticketsSold(), total.receivedVnd(), total.refundedVnd(),
-                position.getAmountDue(), position.getRefundDue(), recent, fromInclusive, toExclusive,
+                due, dashboard.refundDue(), recent, fromInclusive, toExclusive,
                 users.count(), daily, List.copyOf(monthly.values()));
     }
 

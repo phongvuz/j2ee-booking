@@ -29,32 +29,24 @@ Các interface service là hợp đồng cho phép thay implementation mà contr
 
 ## Chạy với PostgreSQL
 
-Khởi động PostgreSQL và tạo database `booking` bằng pgAdmin hoặc `psql`:
-
-```sql
-CREATE DATABASE booking;
-```
-
-Khởi động Booking Service trước để Flyway tạo bảng đơn và nâng schema lên V9.
-Sau đó chạy TripService với cùng database và schema. Khi khởi động, TripService
-kiểm tra và bổ sung các bảng `buses`, `trips`, `trip_seat_holds` cùng index tìm kiếm.
+TripService sở hữu `trip_db` với các bảng xe và chuyến do Flyway tạo.
+Booking giữ ghế và đơn vé trong `booking_db`, Employee quản lý hồ sơ trong `employee_db`.
+Các service trao đổi qua API nội bộ. Xem [cấu hình chạy chung](../README.md).
 
 Cấu hình tại terminal PowerShell (điền mật khẩu PostgreSQL của bạn):
 
 ```powershell
-$env:DB_URL = 'jdbc:postgresql://localhost:5432/booking'
-$env:DB_USERNAME = 'postgres'
+$env:DB_URL = 'jdbc:postgresql://localhost:5435/trip_db'
+$env:DB_USERNAME = 'trip_app'
 $env:DB_PASSWORD = '<mat-khau-postgresql>'
 $env:TRIP_JWT_ISSUER = '<issuer-cua-dich-vu-xac-thuc>'
 $env:TRIP_JWT_JWKS_URI = '<url-bo-khoa-cong-khai-JWKS>'
+$env:INTERNAL_SERVICE_TOKEN = '<cung-gia-tri-voi-booking-va-employee>'
 mvn spring-boot:run
 ```
 
 Chạy lệnh trong `BE/TripService`. Có thể dùng `./mvnw.cmd` thay `mvn`.
-API mặc định tại `http://localhost:8080`. Hibernate dùng `ddl-auto: validate`,
-kiểm tra entity khớp schema sau bước khởi tạo SQL. Với bảng đã tồn tại, script dùng
-`IF NOT EXISTS`; khi nâng cấp từ bản CRUD, PostgreSQL bổ sung cột `trips.status`.
-Chuyến cũ giữ nguyên trạng thái đã lưu; chuyến chưa có trạng thái mặc định là `DRAFT`.
+API mặc định tại `http://localhost:8080`. Flyway tạo schema trước khi Hibernate kiểm tra entity.
 Chuyến mới mặc định là `DRAFT`, hoặc quản trị viên có thể gửi `status: "OPEN"` để mở bán ngay.
 
 ## B1 · Tìm chuyến cho khách
@@ -148,17 +140,12 @@ Tạo chuyến (`busId` lấy từ response tạo xe):
 ```
 
 Response chuyến chứa thông tin xe trong trường `bus`. Số ghế trống `emptySeats` do
-server khởi tạo từ sức chứa của xe, không nhận từ request CRUD.
+server tính từ sức chứa của xe và số ghế Booking đã đặt. Request CRUD chỉ gửi thông tin chuyến.
 
 ## B2 · Vòng đời chuyến
 
-Trong bản này, hai ứng dụng Spring cùng trỏ tới **một database và schema PostgreSQL**.
-Booking tạo đơn và TripService sửa chuyến đều khóa cùng dòng `trips` trong giao dịch.
-Với database mới, chạy Booking trước để Flyway áp dụng V1–V9, sau đó chạy TripService.
-Khi chạy cả hai trên máy cá nhân, đặt `$env:SERVER_PORT = '8081'` trong cửa sổ PowerShell
-của Booking và dùng cổng mặc định `8080` cho TripService.
-Với database đã chạy Flyway của Booking, nâng Booking lên V9 trước khi khởi động TripService.
-Nếu chỉ có schema B1 và chưa có bảng đơn của Booking, thao tác cần đối chiếu lịch sử vé trả `503`.
+TripService đọc lịch sử vé và lượt giữ ghế qua API Booking. Trip ngăn sửa lịch trong
+khi Booking giữ khóa chuyến để tạo, hủy, khôi phục hoặc thanh toán vé.
 
 Quản trị viên gửi `PATCH /api/trips/{id}/status` với JSON như `{"status":"DEPARTED"}`.
 API `POST /api/trips/{id}/open` vẫn dùng được. Khi sửa toàn bộ thông tin bằng `PUT`,
@@ -167,7 +154,8 @@ trường `status` là tùy chọn. Đổi thông tin và trạng thái trong c�
 | Trạng thái hiện tại | Có thể chuyển đến |
 | --- | --- |
 | DRAFT | OPEN, CANCELLED |
-| OPEN | DRAFT (đóng bán), DEPARTED, CANCELLED |
+| OPEN | DRAFT (đóng bán), DEPARTED, CANCELLING, CANCELLED |
+| CANCELLING | CANCELLED |
 | DEPARTED | COMPLETED |
 | COMPLETED, CANCELLED | Trạng thái cuối |
 
@@ -176,7 +164,7 @@ Từ khi xuất bến hoặc hủy, hành trình và xe được cố định. K
 (`PENDING`, `PAID`), quản trị viên không thể sửa điểm đi, điểm đến hoặc giờ khởi hành.
 Giá mới dùng cho lần đặt vé tiếp theo. Mỗi đơn giữ nguyên `totalPrice` đã tính lúc đặt.
 
-**Ghế đang giữ.** Backend tin cậy dùng JWT ADMIN và gửi
+**Ghế đang giữ.** Giao diện gửi
 `PUT /api/trips/{id}/holds/{seat}` với `{"ownerToken":"<UUID riêng của phiên chọn ghế>"}`.
 Giữ tối đa 5 ghế mỗi phiên trong 5 phút, muộn nhất đến giờ xuất bến.
 API tìm chuyến công khai trừ ghế giữ còn hạn khỏi `availableSeats`. Khi ghế cuối được giữ,
@@ -236,15 +224,13 @@ Nhân sự, hồ sơ FE và bảo vệ tài xế: [Employee Service](../employee
 - Xe đã có chuyến không được xóa hoặc thay đổi số ghế.
 - Cập nhật giá hoặc đổi sang xe tương thích giữ nguyên số ghế đã đặt.
 - Chuyến có ghế đã đặt không được xóa. Các khóa ngoại có sẵn vẫn ngăn xóa dữ liệu
-  đang được đơn vé tham chiếu.
+  đang được dữ liệu trong Trip tham chiếu.
 
 Lỗi dùng định dạng `ProblemDetail`: `400` cho dữ liệu không hợp lệ, `404` khi không
 tìm thấy, `409` cho xung đột nghiệp vụ/dữ liệu. Lỗi validation request có thêm `errors`
 theo tên trường. Thao tác tạo trả `201` kèm `Location`; xóa thành công trả `204`.
 
-Booking sở hữu đơn, giá đã chốt và các ghế đã đặt. Flyway V8 bổ sung tài xế/giờ kết thúc.
-V9 bổ sung thời điểm thu tiền cũ. Hướng dẫn Compose chung, JWT nhiều audience và kiểm thử
-ba service thật: [Backend README](../README.md). Hợp đồng nối giao diện:
+Booking sở hữu đơn, giá đã chốt và các ghế đã đặt. Hướng dẫn chạy bốn service và kiểm thử: [Backend README](../README.md). Hợp đồng nối giao diện:
 [FE handoff](../docs/fe-handoff.md).
 
 ## Kiểm thử
@@ -264,7 +250,8 @@ $env:TEST_DB_PASSWORD = '<mat-khau-postgresql>'
 mvn test
 ```
 
-Profile `test` dùng schema riêng `tripservice_lifecycle_test` và chạy migration Booking qua Flyway.
+Profile `test` dùng schema riêng `tripservice_lifecycle_test`. Fixture chuyển dữ liệu giả
+thay API Booking và Employee; bộ test Node chạy các API và database riêng thật.
 Maven lấy các migration cần dùng, bỏ qua dữ liệu demo V2.
 Tài khoản kiểm thử cần quyền tạo schema và bảng trong database kiểm thử.
 Các test xóa dữ liệu trong schema kiểm thử trước mỗi ca; không dùng cấu hình

@@ -16,14 +16,14 @@ public class TripMapper {
         this.busMapper = busMapper;
     }
 
-    public Trip toEntity(TripRequest request, Bus bus, int emptySeats) {
+    public Trip toEntity(TripRequest request, Bus bus) {
         return new Trip(request.tripCode(), bus, request.departure(), request.destination(),
-                request.departureDate(), request.departureTime(), request.price(), emptySeats);
+                request.departureDate(), request.departureTime(), request.price());
     }
 
-    public void updateEntity(TripRequest request, Bus bus, int emptySeats, Trip trip) {
+    public void updateEntity(TripRequest request, Bus bus, Trip trip) {
         trip.updateDetails(request.tripCode(), bus, request.departure(), request.destination(),
-                request.departureDate(), request.departureTime(), request.price(), emptySeats);
+                request.departureDate(), request.departureTime(), request.price());
     }
 
     public TripResponse toResponse(Trip trip) {

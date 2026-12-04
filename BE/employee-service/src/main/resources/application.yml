@@ -16,9 +16,11 @@ spring:
   application:
     name: employee-service
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/booking}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/employee_db}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:}
+  flyway:
+    locations: classpath:db/owned
   mvc:
     problemdetails:
       enabled: true

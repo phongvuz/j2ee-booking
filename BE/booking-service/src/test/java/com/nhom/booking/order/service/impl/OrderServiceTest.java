@@ -8,7 +8,6 @@ import com.nhom.booking.order.entity.OrderSeat;
 import com.nhom.booking.order.entity.OrderStatus;
 import com.nhom.booking.payment.entity.PaymentMethod;
 import com.nhom.booking.trip.entity.Trip;
-import com.nhom.booking.order.entity.User;
 import com.nhom.booking.common.exception.DuplicateResourceException;
 import com.nhom.booking.common.exception.InvalidStateException;
 import com.nhom.booking.common.exception.ResourceNotFoundException;
@@ -18,7 +17,8 @@ import com.nhom.booking.order.repository.OrderSeatRepository;
 import com.nhom.booking.trip.repository.TripRepository;
 import com.nhom.booking.trip.repository.SeatHoldRepository;
 import com.nhom.booking.order.service.PnrGenerator;
-import com.nhom.booking.order.repository.UserRepository;
+import com.nhom.booking.order.service.AuthClient;
+import com.nhom.booking.trip.service.TripClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,7 +59,9 @@ class OrderServiceTest {
     @Mock
     private SeatHoldRepository seatHoldRepository;
     @Mock
-    private UserRepository userRepository;
+    private AuthClient accounts;
+    @Mock
+    private TripClient trips;
     @Mock
     private PnrGenerator pnrGenerator;
     @Spy
@@ -70,16 +72,10 @@ class OrderServiceTest {
     @InjectMocks
     private OrderServiceImpl orderService;
 
-    private User user;
     private Trip trip;
 
     @BeforeEach
     void setUp() {
-        user = new User();
-        user.setId(2L);
-        user.setUsername("client01");
-        user.setRole("CLIENT");
-
         trip = new Trip();
         trip.setId(1L);
         trip.setBusId(1L);
@@ -90,7 +86,7 @@ class OrderServiceTest {
         trip.setDepartureDate(LocalDate.now().plusDays(3));
         trip.setDepartureTime(LocalTime.of(21, 0));
         trip.setPrice(new BigDecimal("300000.00"));
-        trip.setEmptySeats(20);
+        trip.setSeatCount(20);
     }
 
     private OrderCreateRequest createRequest(String... seats) {
@@ -109,7 +105,7 @@ class OrderServiceTest {
         order.setCustomerName("Nguyễn Văn A");
         order.setCustomerPhone("0901112223");
         order.setTrip(trip);
-        order.setUser(user);
+        order.setUserId(2L);
         order.setTotalPrice(new BigDecimal("600000.00"));
         order.setStatus(status);
         order.setExpiresAt(clock.instant().minusSeconds(60));
@@ -130,10 +126,11 @@ class OrderServiceTest {
 
     @Test
     void createShouldCalculatePriceTakeSeatsAndStartPending() {
-        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
-        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        when(accounts.canBook(2L)).thenReturn(true);
+        when(trips.lock(1L)).thenReturn(trip);
         when(orderSeatRepository.findTakenSeatCodes(eq(1L), anyCollection())).thenReturn(List.of());
         when(pnrGenerator.generate()).thenReturn("NHAXE-ABC123");
+        when(tripRepository.save(trip)).thenReturn(trip);
         when(orderRepository.saveAndFlush(any(Order.class))).thenAnswer(invocation -> {
             Order saved = invocation.getArgument(0);
             saved.setId(10L);
@@ -148,13 +145,13 @@ class OrderServiceTest {
         assertEquals(2L, dto.getUserId());
         assertEquals(0, new BigDecimal("600000.00").compareTo(dto.getTotalPrice()));
         assertEquals(List.of("1B1", "1B2"), dto.getSeats());
-        assertEquals(18, trip.getEmptySeats());
     }
 
     @Test
     void guestOrderShouldKeepPhoneWithoutLinkingAnAccount() {
-        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        when(trips.lock(1L)).thenReturn(trip);
         when(pnrGenerator.generate()).thenReturn("NHAXE-GUEST");
+        when(tripRepository.save(trip)).thenReturn(trip);
         OrderCreateRequest request = createRequest("1B1");
         request.setCustomerPhone("+84901112223");
 
@@ -162,7 +159,7 @@ class OrderServiceTest {
 
         assertEquals("0901112223", dto.getCustomerPhone());
         assertEquals(null, dto.getUserId());
-        verifyNoInteractions(userRepository);
+        verifyNoInteractions(accounts);
     }
 
     @Test
@@ -173,10 +170,10 @@ class OrderServiceTest {
 
         assertThrows(ResourceNotFoundException.class, () -> orderService.getById(5L, 3L));
         assertThrows(ResourceNotFoundException.class, () -> orderService.cancel(5L, 3L, null));
-        order.setUser(null);
+        order.setUserId(null);
         assertThrows(ResourceNotFoundException.class, () -> orderService.getById(5L, 2L));
         assertEquals(OrderStatus.PENDING, order.getStatus());
-        verifyNoInteractions(tripRepository);
+        verifyNoInteractions(tripRepository, trips);
     }
 
     @Test
@@ -196,15 +193,14 @@ class OrderServiceTest {
 
     @Test
     void createShouldFailWhenSeatAlreadyTaken() {
-        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
-        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        when(accounts.canBook(2L)).thenReturn(true);
+        when(trips.lock(1L)).thenReturn(trip);
         when(orderSeatRepository.findTakenSeatCodes(eq(1L), anyCollection())).thenReturn(List.of("1B1"));
 
         assertThrows(DuplicateResourceException.class,
                 () -> orderService.create(createRequest("1B1", "1B2"), 2L, null));
 
         verify(orderRepository, never()).saveAndFlush(any());
-        assertEquals(20, trip.getEmptySeats());
     }
 
     @Test
@@ -212,14 +208,14 @@ class OrderServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> orderService.create(createRequest("1B1", "1B1"), 2L, null));
 
-        verifyNoInteractions(orderRepository, tripRepository, userRepository);
+        verifyNoInteractions(orderRepository, tripRepository, accounts, trips);
     }
 
     @Test
     void createShouldFailWhenNotEnoughEmptySeats() {
-        trip.setEmptySeats(1);
-        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
-        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        trip.setSeatCount(1);
+        when(accounts.canBook(2L)).thenReturn(true);
+        when(trips.lock(1L)).thenReturn(trip);
 
         assertThrows(IllegalArgumentException.class,
                 () -> orderService.create(createRequest("1B1", "1B2"), 2L, null));
@@ -230,8 +226,8 @@ class OrderServiceTest {
     @Test
     void createShouldFailWhenTripAlreadyDeparted() {
         trip.setDepartureDate(LocalDate.now().minusDays(1));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
-        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        when(accounts.canBook(2L)).thenReturn(true);
+        when(trips.lock(1L)).thenReturn(trip);
 
         assertThrows(IllegalArgumentException.class,
                 () -> orderService.create(createRequest("1B1"), 2L, null));
@@ -242,18 +238,17 @@ class OrderServiceTest {
     // ---------------- HỦY ----------------
 
     @Test
-    void cancelShouldReleaseSeatsAndRestoreEmptySeats() {
-        trip.setEmptySeats(18);
+    void cancelShouldMarkTicketsCancelledAndReleaseSeats() {
+        trip.setSeatCount(18);
         Order order = existingOrder(5L, OrderStatus.PAID, "1A1", "1A2");
         when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
-        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        when(trips.lock(1L)).thenReturn(trip);
 
         orderService.cancel(5L, 2L, null);
 
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
         assertTrue(order.getSeats().stream().allMatch(ticket -> ticket.getStatus() == OrderStatus.CANCELLED));
         assertEquals(2, order.getSeats().size());
-        assertEquals(20, trip.getEmptySeats());
     }
 
     @Test
@@ -262,24 +257,23 @@ class OrderServiceTest {
         when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
 
         assertThrows(InvalidStateException.class, () -> orderService.cancel(5L, 2L, null));
-        verifyNoInteractions(tripRepository);
+        verifyNoInteractions(tripRepository, trips);
     }
 
     @Test
     void partialCancellationKeepsOtherSeatAndRefundedTicketCanBeRestoredAsPending() {
-        trip.setEmptySeats(18);
+        trip.setSeatCount(18);
         Order order = existingOrder(5L, OrderStatus.PAID, "1A1", "1A2");
         order.setExpiresAt(clock.instant().plusSeconds(60));
         var ticket = order.getSeats().get(0);
         ticket.markPaid(PaymentMethod.CASH, clock.instant().minusSeconds(1));
         var firstSale = ticket.getFirstSoldAt();
         when(orderRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(order));
-        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        when(trips.lock(1L)).thenReturn(trip);
 
         var partial = orderService.cancelTicket(5L, 1L, "staff");
         assertEquals(OrderStatus.PAID, partial.getStatus());
         assertEquals(List.of("1A2"), partial.getSeats());
-        assertEquals(19, trip.getEmptySeats());
         var cancellation = ticket.latestCancellation();
         assertTrue(cancellation.isRefundDue());
         cancellation.confirmRefund(PaymentMethod.CASH, clock.instant(), "staff");
@@ -287,7 +281,6 @@ class OrderServiceTest {
         var restored = orderService.restoreTicket(5L, 1L, "staff");
         assertEquals(OrderStatus.PENDING, restored.getStatus());
         assertEquals(List.of("1A1", "1A2"), restored.getSeats());
-        assertEquals(18, trip.getEmptySeats());
         assertEquals(firstSale, ticket.getFirstSoldAt());
         assertEquals(OrderStatus.PAID, order.getSeats().get(1).getStatus());
     }
@@ -296,15 +289,14 @@ class OrderServiceTest {
 
     @Test
     void expireShouldCancelPendingOrder() {
-        trip.setEmptySeats(19);
+        trip.setSeatCount(19);
         Order order = existingOrder(7L, OrderStatus.PENDING, "2B3");
         when(orderRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(order));
-        when(tripRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(trip));
+        when(trips.lock(1L)).thenReturn(trip);
 
         orderService.expireOrder(7L);
 
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
-        assertEquals(20, trip.getEmptySeats());
     }
 
     @Test
@@ -315,7 +307,7 @@ class OrderServiceTest {
         orderService.expireOrder(7L);
 
         assertEquals(OrderStatus.PAID, order.getStatus());
-        verifyNoInteractions(tripRepository);
+        verifyNoInteractions(tripRepository, trips);
     }
 
     @Test
@@ -327,7 +319,7 @@ class OrderServiceTest {
         orderService.expireOrder(7L);
 
         assertEquals(OrderStatus.PENDING, order.getStatus());
-        verifyNoInteractions(tripRepository);
+        verifyNoInteractions(tripRepository, trips);
     }
 
     // ---------------- GHẾ ĐÃ ĐẶT ----------------
@@ -335,8 +327,8 @@ class OrderServiceTest {
     @Test
     void getBookedSeatsShouldReturnSeatsOfTheTrip() {
         Trip trip = new Trip();
-        trip.setEmptySeats(20);
-        when(tripRepository.findById(3L)).thenReturn(Optional.of(trip));
+        trip.setSeatCount(22);
+        when(trips.get(3L)).thenReturn(trip);
         when(orderSeatRepository.findSeatCodesByTripId(3L)).thenReturn(List.of("1A1", "2B3"));
 
         BookedSeatsDTO dto = orderService.getBookedSeats(3L);
@@ -349,7 +341,9 @@ class OrderServiceTest {
     @Test
     void getBookedSeatsShouldFailWhenTripDoesNotExist() {
 
-        assertThrows(ResourceNotFoundException.class, () -> orderService.getBookedSeats(99L));
+        when(trips.get(99L)).thenThrow(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.NOT_FOUND));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> orderService.getBookedSeats(99L));
         verifyNoInteractions(orderSeatRepository);
     }
 }

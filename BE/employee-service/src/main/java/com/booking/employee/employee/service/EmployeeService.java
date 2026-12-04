@@ -6,12 +6,17 @@ import com.booking.employee.employee.mapper.EmployeeMapper;
 import com.booking.employee.employee.entity.Employee;
 import com.booking.employee.employee.entity.EmployeeStatus;
 import com.booking.employee.employee.repository.EmployeeRepository;
+import com.booking.internal.ServiceHttp;
 import java.sql.SQLException;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,6 +27,11 @@ public class EmployeeService {
 
     private final EmployeeRepository employees;
     private final EmployeeMapper mapper;
+    private final JdbcClient db;
+    private final ServiceHttp http;
+
+    @Value("${TRIP_INTERNAL_URL:http://localhost:8080}")
+    private String tripsUrl;
 
     public List<EmployeeResponse> list() {
         return employees.findAll().stream().map(mapper::toResponse).toList();
@@ -119,7 +129,9 @@ public class EmployeeService {
     }
 
     private void requireUnassigned(long id) {
-        if (employees.hasScheduledTrips(id)) {
+        boolean guarded = db.sql("SELECT EXISTS (SELECT 1 FROM driver_guards WHERE employee_id = ?)")
+                .param(id).query(Boolean.class).single();
+        if (guarded || http.request(HttpMethod.GET, tripsUrl + "/internal/drivers/" + id + "/assigned", null, Boolean.class)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tài xế đang phụ trách chuyến mở bán hoặc đang chạy.");
         }
     }
@@ -131,6 +143,35 @@ public class EmployeeService {
 
     private Employee findForUpdate(Long id) {
         return employees.findOneById(id).orElseThrow(EmployeeService::notFound);
+    }
+
+    public record Driver(long id, String msnv, String name, EmployeeStatus status) {}
+
+    public List<Driver> drivers() {
+        return db.sql("""
+                SELECT id, emp_code, name, status FROM employees
+                WHERE lower(trim(role)) IN ('driver','tài xế') ORDER BY name, id
+                """).query((row, index) -> new Driver(row.getLong("id"), row.getString("emp_code"),
+                        row.getString("name"), EmployeeStatus.valueOf(row.getString("status")))).list();
+    }
+
+    @Transactional
+    public void acquireDriver(long id, UUID token) {
+        Employee employee = findForUpdate(id);
+        if (employee.getStatus() != EmployeeStatus.WORKING || !driverRole(employee.getRole().strip())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tài xế không đủ điều kiện lái.");
+        }
+        int matched = db.sql("""
+                INSERT INTO driver_guards(employee_id, token) VALUES (?, ?)
+                ON CONFLICT (employee_id) DO UPDATE SET token = excluded.token
+                WHERE driver_guards.token = excluded.token
+                """).params(id, token).update();
+        if (matched == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Tài xế đang được phân công.");
+    }
+
+    @Transactional
+    public void releaseDriver(long id, UUID token) {
+        db.sql("DELETE FROM driver_guards WHERE employee_id = ? AND token = ?").params(id, token).update();
     }
 
     private static ResponseStatusException notFound() {

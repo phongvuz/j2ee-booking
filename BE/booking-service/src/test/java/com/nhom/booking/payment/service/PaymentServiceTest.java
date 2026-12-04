@@ -9,7 +9,7 @@ import com.nhom.booking.payment.entity.PaymentMethod;
 import com.nhom.booking.payment.entity.PaymentReceipt;
 import com.nhom.booking.payment.entity.VnpayAttempt;
 import com.nhom.booking.trip.entity.Trip;
-import com.nhom.booking.trip.repository.TripRepository;
+import com.nhom.booking.trip.service.TripClient;
 import com.nhom.booking.order.service.OrderService;
 import com.nhom.booking.order.mapper.OrderMapper;
 import com.nhom.booking.order.repository.OrderRepository;
@@ -50,7 +50,7 @@ class PaymentServiceTest {
     private final VnpayGateway gateway = mock(VnpayGateway.class);
     private final TicketEmailService emails = mock(TicketEmailService.class);
     private final OrderService orderService = mock(OrderService.class);
-    private final TripRepository trips = mock(TripRepository.class);
+    private final TripClient trips = mock(TripClient.class);
     private final PaymentService service = new PaymentService(orders, attempts, receipts, gateway, emails,
             orderService, Mappers.getMapper(OrderMapper.class), Clock.fixed(NOW, ZoneId.of("Asia/Ho_Chi_Minh")), trips);
     private final Order order = new Order();
@@ -69,7 +69,7 @@ class PaymentServiceTest {
         trip.setDepartureDate(LocalDate.of(2026, 11, 20));
         trip.setDepartureTime(LocalTime.of(13, 0));
         order.setTrip(trip);
-        when(trips.findByIdForUpdate(5L)).thenReturn(Optional.of(trip));
+        when(trips.lock(5L)).thenReturn(trip);
         var seat = new OrderSeat();
         seat.setSeatCode("1A1");
         seat.setUnitPrice(order.getTotalPrice());

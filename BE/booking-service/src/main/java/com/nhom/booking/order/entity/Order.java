@@ -53,9 +53,9 @@ public class Order {
     @JoinColumn(name = "trip_id", nullable = false)
     private Trip trip;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private User user;
+    // ID tài khoản do AuthService cấp.
+    @Column(name = "user_id")
+    private Long userId;
 
     @Column(name = "processed_by", length = 255)
     private String processedBy;

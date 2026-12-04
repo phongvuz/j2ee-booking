@@ -16,9 +16,6 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     @Query("select e.status as status, count(e) as total from Employee e group by e.status")
     List<StatusCount> countByWorkStatus();
 
-    @Query(value = "SELECT EXISTS(SELECT 1 FROM trips WHERE driver_id = :id AND status IN ('OPEN','DEPARTED'))",
-            nativeQuery = true)
-    boolean hasScheduledTrips(long id);
 
     @Query("""
             select e from Employee e where (:status is null or e.status = :status)

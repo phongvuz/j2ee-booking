@@ -20,7 +20,7 @@ async function withBackend(urls, verify) {
     try {
         const baseUrl = await new Promise((resolve, reject) => {
             let log = '';
-            const timeout = setTimeout(() => reject(new Error(`Backend chưa khởi động.\n${log}`)), 40000);
+            const timeout = setTimeout(() => reject(new Error(`Backend chưa khởi động.\n${log}`)), 120000);
             backend.once('error', reject);
             backend.once('close', (code) => reject(new Error(`Backend thoát với mã ${code}.\n${log}`)));
             backend.stderr.on('data', (chunk) => { log += chunk; });

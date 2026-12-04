@@ -7,6 +7,8 @@ import TripService.trip.entity.Trip;
 import TripService.trip.repository.PublicTripSpecifications;
 import TripService.trip.repository.TripRepository;
 import TripService.trip.repository.TripSpecifications;
+import TripService.trip.repository.TripSalesRepository;
+import java.util.ArrayList;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -23,10 +25,12 @@ public class PublicTripService {
 
     private final TripRepository trips;
     private final Clock clock;
+    private final TripSalesRepository sales;
 
-    public PublicTripService(TripRepository trips, Clock clock) {
+    public PublicTripService(TripRepository trips, Clock clock, TripSalesRepository sales) {
         this.trips = trips;
         this.clock = clock;
+        this.sales = sales;
     }
 
     public PageResponse<PublicTripResponse> search(String from, String to, LocalDate date,
@@ -35,14 +39,31 @@ public class PublicTripService {
                 .and(TripSpecifications.search(from, to, date, null))
                 .and(PublicTripSpecifications.timeSlots(times))
                 .and(PublicTripSpecifications.vehicleTypes(vehicles));
-        var pageable = PageRequest.of(page, size, Sort.by("departureDate", "departureTime", "id"));
-        return PageResponse.from(trips.findAll(filter, pageable).map(PublicTripResponse::from));
+        var items = new ArrayList<PublicTripResponse>();
+        long total = 0;
+        long offset = (long) page * size;
+        // Lọc tuyến/ngày/xe trong Trip, sau đó hỏi Booking về sức chứa theo lô.
+        // Chỉ phân trang kết quả sau khi loại chuyến hết ghế.
+        for (int batchNumber = 0; ; batchNumber++) {
+            var batch = trips.findAll(filter, PageRequest.of(batchNumber, 200,
+                    Sort.by("departureDate", "departureTime", "id")));
+            sales.applyCounts(batch.getContent());
+            for (Trip trip : batch) {
+                if (trip.getAvailableSeats() <= 0) continue;
+                if (total >= offset && items.size() < size) items.add(PublicTripResponse.from(trip));
+                total++;
+            }
+            if (!batch.hasNext()) break;
+        }
+        return new PageResponse<>(items, page, size, total, (int) ((total + size - 1) / size));
     }
 
     public PublicTripResponse getById(long id) {
-        return trips.findOne(bookableNow().and((trip, query, cb) -> cb.equal(trip.get("id"), id)))
-                .map(PublicTripResponse::from)
+        Trip trip = trips.findOne(bookableNow().and((row, query, cb) -> cb.equal(row.get("id"), id)))
                 .orElseThrow(() -> new ResourceNotFoundException("Trip", id));
+        sales.applyCounts(List.of(trip));
+        if (trip.getAvailableSeats() <= 0) throw new ResourceNotFoundException("Trip", id);
+        return PublicTripResponse.from(trip);
     }
 
     private Specification<Trip> bookableNow() {

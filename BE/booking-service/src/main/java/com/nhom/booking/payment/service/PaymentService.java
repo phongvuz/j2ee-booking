@@ -22,7 +22,7 @@ import com.nhom.booking.order.repository.OrderRepository;
 import com.nhom.booking.payment.repository.PaymentReceiptRepository;
 import com.nhom.booking.payment.repository.VnpayAttemptRepository;
 import com.nhom.booking.trip.entity.Trip;
-import com.nhom.booking.trip.repository.TripRepository;
+import com.nhom.booking.trip.service.TripClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -51,7 +51,7 @@ public class PaymentService {
     private final OrderService orderService;
     private final OrderMapper mapper;
     private final Clock clock;
-    private final TripRepository trips;
+    private final TripClient trips;
 
     @Transactional
     public CheckoutResponse startCheckout(CheckoutRequest request, String normalizedPhone, String ipAddress) {
@@ -224,8 +224,7 @@ public class PaymentService {
     }
 
     private Trip lockTrip(Order order) {
-        return trips.findByIdForUpdate(order.getTrip().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến xe."));
+        return trips.lock(order.getTrip().getId());
     }
 
     private boolean isPayable(Order order, Trip trip, Instant now) {

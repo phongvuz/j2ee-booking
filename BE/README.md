@@ -1,8 +1,8 @@
 # Backend Spring Boot
 
 Java 21+, Maven 3.9+, PostgreSQL 17+; bộ kiểm thử tích hợp cần Node.js 20+.
-Bốn ứng dụng dùng chung một database PostgreSQL để giao dịch đặt vé và khóa phân công
-cùng nhìn thấy một dòng dữ liệu. Migration tập trung tại Booking; Auth và Booking cùng đọc lịch sử V1–V12.
+Auth, Trip, Booking và Employee mỗi ứng dụng sở hữu một database PostgreSQL.
+Mỗi service chạy Flyway với migration của chính nó trong `src/main/resources/db/owned`.
 Ứng dụng hạ tầng thứ năm là [Eureka Server](EurekaServer/README.md), đăng ký và tìm
 service theo tên; registry không dùng database.
 
@@ -20,8 +20,8 @@ $token = $login.accessToken
 Invoke-RestMethod http://localhost:8082/dashboard/stats -Headers @{Authorization="Bearer $token"}
 ```
 
-Compose khởi động Eureka/PostgreSQL, Auth chạy migration/phát JWKS rồi Booking, Trips và Employees
-khởi động. AuthService thật thay bộ local-auth; không có mật khẩu ADMIN mặc định.
+Compose khởi động Eureka và bốn PostgreSQL. Từng ứng dụng tự chạy migration trước khi phục vụ API.
+AuthService phát JWT/JWKS cho ba service nghiệp vụ.
 Mở `http://localhost:8761` để xem bốn service `UP`. Dashboard tìm Booking/Trip qua
 Eureka; JWT và các URL frontend vẫn giữ cấu hình xác thực/HTTP riêng.
 Giữ volume database và auth_keys khi nâng cấp. Cấu hình Google, JWT và API đăng nhập:
@@ -34,49 +34,40 @@ Giữ volume database và auth_keys khi nâng cấp. Cấu hình Google, JWT và
 | Employee + Dashboard | http://localhost:8082 | `http://employees:8082` |
 | Auth + JWKS | http://localhost:8090 | `http://auth:8090/.well-known/jwks.json` |
 | Eureka Registry | http://localhost:8761 | `http://eureka:8761/eureka/` |
-| PostgreSQL | `localhost:5433`, DB/user `booking` | `postgres:5432` |
+| PostgreSQL Booking | `localhost:5433/booking_db` | `booking-db:5432` |
+| PostgreSQL Auth | `localhost:5434/auth_db` | `auth-db:5432` |
+| PostgreSQL Trip | `localhost:5435/trip_db` | `trip-db:5432` |
+| PostgreSQL Employee | `localhost:5436/employee_db` | `employee-db:5432` |
 
 Các cổng và mật khẩu phát triển có thể đổi trong `.env.example` hoặc file `.env` riêng.
 Compose chỉ công bố cổng trên loopback của máy cá nhân.
 
 ## Chạy bằng Maven
 
-Khởi động PostgreSQL và tạo database `booking`. Khai báo:
+Tạo bốn database và user riêng như trong bảng ở trên, hoặc chỉ chạy bốn container DB:
 
 ```powershell
-$env:DB_URL = 'jdbc:postgresql://localhost:5432/booking'
-$env:DB_USERNAME = 'booking'
-$env:DB_PASSWORD = '<mat-khau>'
-$env:SPRING_DATASOURCE_URL = $env:DB_URL
-$env:DB_USERNAME_LOCAL = $env:DB_USERNAME
-$env:DB_PASSWORD_LOCAL = $env:DB_PASSWORD
-$env:BOOKING_JWT_ISSUER = '<issuer>'
-$env:BOOKING_JWT_JWKS_URI = '<JWKS URL>'
-$env:TRIP_JWT_ISSUER = '<issuer>'
-$env:TRIP_JWT_JWKS_URI = '<JWKS URL>'
-$env:EMPLOYEE_JWT_ISSUER = $env:TRIP_JWT_ISSUER
-$env:EMPLOYEE_JWT_JWKS_URI = $env:TRIP_JWT_JWKS_URI
-# Dùng registry khi chạy Maven (Compose đã bật sẵn):
-$env:EUREKA_ENABLED = 'true'
-$env:EUREKA_SERVER_URL = 'http://localhost:8761/eureka/'
-# Để trống hai URL này để Dashboard tìm nguồn qua Eureka.
-$env:DASHBOARD_ORDERS_STATS_URL = ''
-$env:DASHBOARD_BUSES_STATS_URL = ''
+docker compose --env-file BE/.env -f BE/compose.yaml up -d auth-db trip-db booking-db employee-db
 ```
 
-Chạy `mvn -f BE/EurekaServer/pom.xml spring-boot:run` từ gốc repo trong terminal riêng.
-Khi không dùng registry, đặt `EUREKA_ENABLED=false` và chỉ định nguồn Dashboard:
+Đặt cùng một `INTERNAL_SERVICE_TOKEN` trong bốn terminal chạy Java. Các base URL nội bộ
+mặc định trỏ về localhost và có thể đổi qua `AUTH_INTERNAL_URL`, `TRIP_INTERNAL_URL`,
+`BOOKING_INTERNAL_URL`, `EMPLOYEE_INTERNAL_URL`. Giữ cấu hình JWT trỏ đến Auth.
+Đặt `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` cho Auth/Trip/Employee. Riêng Booking
+đọc `SPRING_DATASOURCE_URL`, `DB_USERNAME_LOCAL`, `DB_PASSWORD_LOCAL`.
 
-```powershell
-$env:DASHBOARD_ORDERS_STATS_URL = 'http://localhost:8081/api/v1/orders/stats'
-$env:DASHBOARD_BUSES_STATS_URL = 'http://localhost:8080/api/buses/stats'
-```
+| Terminal | JDBC URL | User Compose |
+| --- | --- | --- |
+| Auth | `jdbc:postgresql://localhost:5434/auth_db` | `auth_app` |
+| Trip | `jdbc:postgresql://localhost:5435/trip_db` | `trip_app` |
+| Booking | `jdbc:postgresql://localhost:5433/booking_db` | `booking_app` |
+| Employee | `jdbc:postgresql://localhost:5436/employee_db` | `employee_app` |
 
-Mở bốn terminal đã nhận các biến trên. Cấu hình tài khoản bootstrap theo
-[AuthService README](AuthService/README.md), rồi chạy `mvn spring-boot:run` tại
-`AuthService` trước. Khi Auth sẵn sàng, chạy lần lượt `booking-service`, `TripService`,
-`employee-service`. Auth, Trip, Booking và Employee dùng cổng mặc định lần lượt
-8090, 8080, 8081 và 8082; có thể đổi bằng `SERVER_PORT` trong từng terminal.
+Nếu chạy Eureka theo [hướng dẫn](EurekaServer/README.md), bật `EUREKA_ENABLED=true`
+ở các terminal Java. Khi chạy không có Eureka, đặt `DASHBOARD_ORDERS_STATS_URL=http://localhost:8081/api/v1/orders/stats`
+và `DASHBOARD_BUSES_STATS_URL=http://localhost:8080/api/buses/stats` cho Employee.
+
+Xem [kiến trúc database và cách chép dữ liệu cũ](db/README.md).
 
 ## Xác thực giữa các dịch vụ
 
@@ -98,8 +89,8 @@ $env:PG_BIN = 'C:/Program Files/PostgreSQL/18/bin'
 node BE/tests/integration.cjs
 ```
 
-Lệnh `node` trên chạy từ **gốc repo**. Nó tạo PostgreSQL mới trong
-`.local-integration/<thoi-diem>/`, dùng cổng trống, build/test ba service, khởi động
+Lệnh `node` trên chạy từ **gốc repo**. Nó tạo một cụm PostgreSQL thử với bốn DB và bốn user trong
+`.local-integration/<thoi-diem>/`, dùng cổng trống, build/test bốn service, khởi động
 các JAR thật và ký JWT thử bằng khóa RSA mới. Không dùng database ứng dụng.
 Khi kết thúc, script dừng các service và PostgreSQL; giữ log/database thử để đối chiếu.
 `--no-build` dùng JAR đã build khi chỉ cần chạy lại bộ HTTP.
@@ -119,17 +110,15 @@ Java chia theo nghiệp vụ trong từng ứng dụng. Mỗi nghiệp vụ có 
 - Booking gồm `order`, `payment`, `trip`.
 - Employee gồm `employee`, `dashboard`.
 
-V1–V6 giữ lịch sử Flyway của Booking. V7–V9 dành cho vòng đời chuyến, điều phối và
-thời điểm thu tiền cũ. Database từng chạy migration Trips đánh số V3–V5 từ nhánh
-cũ cần kế hoạch nâng cấp riêng trước khi chạy schema hợp nhất.
+SQL của database dùng chung cũ được lưu ở `db/legacy/migration` để tra cứu và kiểm thử.
+Schema mới khởi tạo vào bốn volume mới. [Quy trình chuyển dữ liệu](db/README.md).
 
 ## Hướng dẫn đọc code
 
 Bắt đầu từ controller → DTO request → service → repository → entity. Controller xử lý
 HTTP; service quyết định nghiệp vụ và đặt `@Transactional`; repository truy vấn dữ liệu.
-Các câu SQL ở `DispatchService` dùng khóa `FOR UPDATE` trên xe rồi nhân viên trước
-khi kiểm lịch. Employee và Bus cũng khóa chính những dòng đó trước khi đổi trạng thái.
-Vì thế hai request chạy đồng thời không thể cùng chấp nhận một phân công không hợp lệ.
+Booking ghi ghế và đơn trong một giao dịch. Khi cần ngăn thay đổi lịch chuyến hoặc
+hồ sơ tài xế trong lúc ghi, service giữ khóa qua API nội bộ tới lúc giao dịch kết thúc.
 
 - [Chuyến và xe](TripService/README.md)
 - [Đơn vé và thống kê Orders](booking-service/README.md)
@@ -152,6 +141,4 @@ bốn đăng ký `UP`, health và nguồn `OUT_OF_SERVICE` trả 503.
 Sau khi build frontend, thêm `--web` để kiểm callback Google, cookie, giữ ghế, đặt vé, thanh toán và đối soát qua Next.js.
 Cả hai dùng PostgreSQL thử riêng; `--no-build` dùng JAR đã build.
 
-Auth dùng V11 để không trùng V6 dashboard của main. Database đã chạy V3–V6 từ nhánh
-Auth/Trip cũ cần đối chiếu lịch sử và schema trước khi nâng cấp; không reset/repair
-hay sửa checksum một cách tự động. Việc ghép Git này không sửa database đang dùng.
+Kiểm thử dùng bốn database mới trên PostgreSQL riêng. Xem [cách chuyển database cũ](db/README.md).

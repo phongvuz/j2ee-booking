@@ -8,6 +8,11 @@ import TripService.trip.entity.TripStatus;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import com.booking.internal.ServiceHttp;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -15,8 +20,14 @@ import org.springframework.stereotype.Service;
 public class DispatchService {
     private final JdbcClient db;
 
-    public DispatchService(JdbcClient db) {
+    private final ServiceHttp http;
+    private final String employeesUrl;
+
+    public DispatchService(JdbcClient db, ServiceHttp http,
+            @Value("${EMPLOYEE_INTERNAL_URL:http://localhost:8082}") String employeesUrl) {
         this.db = db;
+        this.http = http;
+        this.employeesUrl = employeesUrl;
     }
 
     // Hai khoảng [start, end) tiếp giáp nhau được dùng chung xe và tài xế.
@@ -38,15 +49,18 @@ public class DispatchService {
         if (trip.getDriverId() == null || finish == null) {
             throw new BusinessConflictException("Cần tài xế và giờ kết thúc để mở bán hoặc xuất bến.");
         }
-        // Xe rồi đến nhân viên. B4 khóa cùng dòng trước khi thay đổi trạng thái.
+        // Giữ khóa xe tại Trip và khóa hồ sơ tài xế tại Employee.
         String bus = db.sql("SELECT status FROM buses WHERE id = ? FOR UPDATE")
                 .param(trip.getBus().getId()).query(String.class).single();
         if (!"ACTIVE".equals(bus)) throw new BusinessConflictException("Xe chưa sẵn sàng.");
-        boolean eligible = db.sql("""
-                SELECT status = 'WORKING' AND lower(trim(role)) IN ('driver','tài xế')
-                FROM employees WHERE id = ? FOR UPDATE
-                """).param(trip.getDriverId()).query(Boolean.class).optional().orElse(false);
-        if (!eligible) throw new BusinessConflictException("Tài xế không đủ điều kiện lái.");
+        try {
+            http.guard(employeesUrl + "/internal/drivers/" + trip.getDriverId() + "/guard", Void.class);
+        } catch (ResponseStatusException failure) {
+            if (failure.getStatusCode().value() == 404) {
+                throw new BusinessConflictException("Tài xế không đủ điều kiện lái.");
+            }
+            throw failure;
+        }
 
         var conflict = db.sql("SELECT t.trip_code FROM trips t WHERE (t.bus_id = :bus OR t.driver_id = :driver) AND "
                 + CONFLICT + " ORDER BY t.id LIMIT 1")
@@ -62,20 +76,25 @@ public class DispatchService {
 
     public List<Driver> drivers(OffsetDateTime start, OffsetDateTime finish, long excluded, boolean departing) {
         if (!finish.isAfter(start)) throw new InvalidRequestException("Giờ kết thúc phải sau giờ xuất bến.");
-        return db.sql("""
-                SELECT e.id, e.emp_code, e.name, e.status,
-                       (SELECT t.trip_code FROM trips t WHERE t.driver_id = e.id AND
-                """ + CONFLICT + """
-                        ORDER BY t.id LIMIT 1) AS busy_trip
-                FROM employees e WHERE lower(trim(e.role)) IN ('driver','tài xế') ORDER BY e.name, e.id
-                """).param("start", start).param("finish", finish).param("excluded", excluded).param("departing", departing)
-                .query((rs, row) -> {
-                    String reason = switch (rs.getString("status")) {
-                        case "ON_LEAVE" -> "Đang nghỉ phép";
-                        case "RESIGNED" -> "Đã nghỉ việc";
-                        default -> rs.getString("busy_trip") == null ? null : "Bận chuyến " + rs.getString("busy_trip");
-                    };
-                    return new Driver(rs.getLong("id"), rs.getString("emp_code"), rs.getString("name"), reason == null, reason);
+        DriverProfile[] profiles = http.request(HttpMethod.GET, employeesUrl + "/internal/drivers", null, DriverProfile[].class);
+        Map<Long, String> busy = new java.util.HashMap<>();
+        db.sql("SELECT DISTINCT ON (t.driver_id) t.driver_id, t.trip_code FROM trips t WHERE "
+                + CONFLICT + " ORDER BY t.driver_id, t.id")
+                .param("start", start).param("finish", finish).param("excluded", excluded).param("departing", departing)
+                .query((row, index) -> {
+                    busy.put(row.getLong("driver_id"), row.getString("trip_code"));
+                    return row.getLong("driver_id");
                 }).list();
+        return java.util.Arrays.stream(profiles).map(profile -> {
+            String busyTrip = busy.get(profile.id());
+            String reason = switch (profile.status()) {
+                case "ON_LEAVE" -> "Đang nghỉ phép";
+                case "RESIGNED" -> "Đã nghỉ việc";
+                default -> busyTrip == null ? null : "Bận chuyến " + busyTrip;
+            };
+            return new Driver(profile.id(), profile.msnv(), profile.name(), reason == null, reason);
+        }).toList();
     }
+
+    private record DriverProfile(long id, String msnv, String name, String status) {}
 }

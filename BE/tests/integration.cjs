@@ -1,17 +1,17 @@
-/* Chạy ba service thật với PostgreSQL riêng. Chỉ dùng module có sẵn của Node.js.
+/* Chạy bốn service thật với PostgreSQL riêng. Chỉ dùng module có sẵn của Node.js.
  * node BE/tests/integration.cjs          : build + unit/API tests + integration
  * node BE/tests/integration.cjs --no-build : dùng các JAR đã build
  * PG_BIN trỏ tới thư mục chứa initdb/pg_ctl/psql nếu không nằm trong PATH.
  */
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
-const { createHmac, generateKeyPairSync, randomUUID, createPublicKey } = require('node:crypto');
-const { createServer } = require('node:http');
+const { createHmac, generateKeyPairSync, randomUUID } = require('node:crypto');
 const { createServer: createTcpServer } = require('node:net');
 const { createInterface } = require('node:readline');
-const { mkdirSync, openSync } = require('node:fs');
+const { mkdirSync, openSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { token } = require('./local-auth.cjs');
+const { testDatabases } = require('./service-databases.cjs');
 
 const root = resolve(__dirname, '../..');
 const work = join(root, '.local-integration', new Date().toISOString().replace(/[:.]/g, '-'));
@@ -21,7 +21,6 @@ const pg = name => pgBin ? join(pgBin, name + (process.platform === 'win32' ? '.
 const children = [];
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 let pgStarted = false;
-let auth;
 let smtp;
 let checks = 0;
 
@@ -57,40 +56,27 @@ async function main() {
   await run(pg('initdb'), ['-D', pgData, '-U', 'booking', '-A', 'trust', '--encoding=UTF8', '--locale=C'], { stdio: ['ignore', pgLog, pgLog] });
   await run(pg('pg_ctl'), ['-D', pgData, '-l', join(work, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${pgPort}`, '-w', 'start']);
   pgStarted = true;
-  const sql = statement => new Promise((accept, reject) => {
-    let data = '';
-    // stdin UTF-8 tránh mất dấu tiếng Việt khi psql đọc argv qua code page Windows.
-    const child = spawn(pg('psql'), ['-h', '127.0.0.1', '-p', String(pgPort), '-U', 'booking', '-d', 'booking_test', '-v', 'ON_ERROR_STOP=1', '-At', '-f', '-'],
-      { windowsHide: true, env: { ...process.env, PGCLIENTENCODING: 'UTF8' } });
-    child.stdin.end(Buffer.from(statement, 'utf8'));
-    child.stdout.on('data', chunk => data += chunk);
-    child.stderr.on('data', chunk => process.stderr.write(chunk));
-    child.once('error', reject);
-    child.once('exit', code => code === 0 ? accept(data.trim()) : reject(new Error('SQL fixture failed')));
-  });
-  await run(pg('psql'), ['-h', '127.0.0.1', '-p', String(pgPort), '-U', 'booking', '-d', 'postgres', '-c', 'CREATE DATABASE booking_test']);
+  const databases = await testDatabases(pg('psql'), pgPort);
+  const sql = statement => databases.sql('booking', statement);
+  const testTripDb = databases.env('trips');
 
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const kid = randomUUID();
-  const keys = { keys: [{ ...createPublicKey(privateKey).export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' }] };
-  auth = createServer((req, res) => {
-    if (req.url !== '/jwks.json') return res.writeHead(404).end();
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(keys));
-  });
-  await new Promise(done => auth.listen(0, '127.0.0.1', done));
-  const issuer = `http://127.0.0.1:${auth.address().port}`;
+  const keyFile = join(work, 'auth-signing-key.json');
+  writeFileSync(keyFile, JSON.stringify({ ...privateKey.export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' }), { mode: 0o600 });
+  const ports = { auth: await freePort(), trips: await freePort(), booking: await freePort(), employees: await freePort() };
+  const base = name => `http://127.0.0.1:${ports[name]}`;
+  const issuer = base('auth');
   function jwt(role, audience = ['trip-service', 'employee-service', 'booking-service']) {
     return token(privateKey, kid, role, audience, issuer);
   }
   const admin = jwt('ADMIN');
-  const env = { ...process.env, EUREKA_ENABLED: 'false', JAVA_HOME: home, DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
-    SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`, DB_USERNAME: 'booking', DB_PASSWORD: '',
-    DB_USERNAME_LOCAL: 'booking', DB_PASSWORD_LOCAL: '', TEST_DB_URL: `jdbc:postgresql://127.0.0.1:${pgPort}/booking_test`,
-    TEST_DB_USERNAME: 'booking', TEST_DB_PASSWORD: '', TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: `${issuer}/jwks.json`,
-    EMPLOYEE_JWT_ISSUER: issuer, EMPLOYEE_JWT_JWKS_URI: `${issuer}/jwks.json`,
-    BOOKING_JWT_ISSUER: issuer, BOOKING_JWT_JWKS_URI: `${issuer}/jwks.json` };
+  const env = { ...process.env, EUREKA_ENABLED: 'false', JAVA_HOME: home, TEST_DB_URL: testTripDb.DB_URL, TEST_DB_USERNAME: testTripDb.DB_USERNAME, TEST_DB_PASSWORD: '',
+    INTERNAL_SERVICE_TOKEN: randomUUID(), TRIP_JWT_ISSUER: issuer, TRIP_JWT_JWKS_URI: `${issuer}/.well-known/jwks.json`,
+    EMPLOYEE_JWT_ISSUER: issuer, EMPLOYEE_JWT_JWKS_URI: `${issuer}/.well-known/jwks.json`,
+    BOOKING_JWT_ISSUER: issuer, BOOKING_JWT_JWKS_URI: `${issuer}/.well-known/jwks.json` };
   if (!process.argv.includes('--no-build')) {
-    for (const service of ['TripService', 'booking-service', 'employee-service']) {
+    for (const service of ['AuthService', 'TripService', 'booking-service', 'employee-service']) {
       console.log(`Build/test ${service}`);
       const log = openSync(join(work, `${service}-build.log`), 'w');
       const command = process.platform === 'win32' ? 'cmd.exe' : 'mvn';
@@ -98,16 +84,16 @@ async function main() {
       await run(command, args, { cwd: join(root, 'BE', service), env, stdio: ['ignore', log, log] });
     }
   }
-  const ports = { trips: await freePort(), booking: await freePort(), employees: await freePort() };
-  const base = name => `http://127.0.0.1:${ports[name]}`;
   async function start(service, name, extra = {}) {
     const log = openSync(join(work, `${service}.log`), 'w');
-    const child = spawn(java, ['-Xmx256m', '-jar', join(root, 'BE', service, 'target', service === 'booking-service' ? 'booking-0.0.1-SNAPSHOT.jar' : `${service}-0.0.1-SNAPSHOT.jar`)],
-      { windowsHide: true, env: { ...env, SERVER_PORT: String(ports[name]), ...extra }, stdio: ['ignore', log, log] });
+    const child = spawn(java, ['-Xmx256m', '-XX:ActiveProcessorCount=2', '-XX:TieredStopAtLevel=1', '-jar',
+      join(root, 'BE', service, 'target', service === 'booking-service' ? 'booking-0.0.1-SNAPSHOT.jar' : `${service}-0.0.1-SNAPSHOT.jar`)],
+      { windowsHide: true, env: { ...env, ...databases.env(name), TRIP_INTERNAL_URL: base('trips'),
+        BOOKING_INTERNAL_URL: base('booking'), EMPLOYEE_INTERNAL_URL: base('employees'), AUTH_INTERNAL_URL: base('auth'), SERVER_PORT: String(ports[name]), ...extra }, stdio: ['ignore', log, log] });
     children.push(child);
     let launchError;
     child.once('error', error => launchError = error);
-    for (let attempt = 0; attempt < 180; attempt++) {
+    for (let attempt = 0; attempt < 360; attempt++) {
       if (launchError || child.exitCode !== null || child.signalCode !== null) throw launchError || new Error(`${service} stopped; see ${work}`);
       try { await fetch(base(name), { signal: AbortSignal.timeout(500) }); return child; } catch { await sleep(500); }
     }
@@ -150,7 +136,8 @@ async function main() {
     });
   });
   await new Promise(done => smtp.listen(0, '127.0.0.1', done));
-  await start('booking-service', 'booking', {
+  await start('AuthService', 'auth', { AUTH_ISSUER: issuer, AUTH_KEY_FILE: keyFile, GOOGLE_LOGIN_ENABLED: 'false' });
+  const bookingProcess = await start('booking-service', 'booking', {
     VNPAY_TMN_CODE: 'TESTSHOP',
     VNPAY_HASH_SECRET: vnpaySecret,
     VNPAY_RETURN_URL: 'http://localhost:3000/success',
@@ -160,8 +147,12 @@ async function main() {
   });
   await start('TripService', 'trips');
   await start('employee-service', 'employees', { DASHBOARD_ORDERS_STATS_URL: `${base('booking')}/api/v1/orders/stats`, DASHBOARD_BUSES_STATS_URL: `${base('trips')}/api/buses/stats` });
-  await sql('TRUNCATE order_seats, orders, trip_seat_holds, bus_employees, trips, buses, employees, users RESTART IDENTITY CASCADE');
-  await sql("INSERT INTO users(username,password_hash,role) VALUES ('integration-client','unused','CLIENT')");
+  await databases.verify();
+  for (const [service, path] of [['auth', '/internal/accounts/count'], ['trips', '/internal/trips/1'],
+    ['booking', '/internal/sales/1'], ['employees', '/internal/drivers']]) {
+    await request(service, 'GET', path, undefined, 403);
+  }
+  await databases.sql('auth', "INSERT INTO users(username,password_hash,role) VALUES ('integration-client','unused','CLIENT')");
   const driver = (n, role = 'Driver') => request('employees', 'POST', '/employees', { msnv: `EMP-${n}`, name: `Driver ${n}`, phone: `090${String(n).padStart(7, '0')}`, role, department: 'Điều hành', email: `driver${n}@example.test`, identityCard: `ID-${n}`, address: 'TP.HCM', startDate: '2026-01-01' }, 201);
   const bus = (n, seats = 22) => request('trips', 'POST', '/api/buses', { busCode: `BUS-${n}`, plateNumber: `51B-${n}`, type: 'Limousine', seatCount: seats, status: 'ACTIVE' }, 201);
   const d1 = await driver(1), d2 = await driver(2), b1 = await bus(1), b2 = await bus(2);
@@ -211,7 +202,13 @@ async function main() {
   assert.equal((await request('trips', 'GET', `/api/public/trips/${t1.id}`, undefined, 200, '')).availableSeats, 21);
   const orderBody = { tripId: t1.id, customerName: 'Khách thử', customerPhone: '0900000000', seats: ['1A1'], holdOwnerToken: owner };
   await request('booking', 'POST', '/api/v1/orders', { ...orderBody, holdOwnerToken: randomUUID() }, 409);
-  const order = await request('booking', 'POST', '/api/v1/orders', orderBody, 201, '');
+  const simultaneous = await Promise.all([1, 2].map(() => fetch(base('booking') + '/api/v1/orders', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(orderBody),
+    signal: AbortSignal.timeout(15000),
+  })));
+  assert.deepEqual(simultaneous.map(response => response.status).sort(), [201, 409]);
+  const order = await simultaneous.find(response => response.status === 201).json();
+  checks += simultaneous.length;
   assert.equal(order.userId, null);
   await request('trips', 'PUT', `/api/trips/${t1.id}`, { ...t1form, busId: b2.id }, 409); // đơn PENDING cũng giữ ghế
   await request('booking', 'POST', `/api/v1/orders/${order.id}/counter-payments`, { method: 'CASH' });
@@ -292,7 +289,14 @@ async function main() {
       const endpoint = kind === 'bus' ? `${base('trips')}/api/buses/${b.id}/status` : `${base('employees')}/employees/${d.id}${kind === 'leave' ? '/status' : ''}`;
       const payload = kind === 'bus' ? { status: 'MAINTENANCE' } : kind === 'leave' ? { status: 'ON_LEAVE' } : { msnv: `EMP-${n}`, name: d.name, phone: d.phone, role: 'Văn phòng' };
       await race(t.id, () => fetch(endpoint, { method: kind === 'role' ? 'PUT' : 'PATCH', headers: { Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(r => r.status), async () => {
-        assert.equal(await sql(`SELECT count(*) FROM trips t JOIN buses b ON b.id=t.bus_id JOIN employees e ON e.id=t.driver_id WHERE t.id=${t.id} AND t.status='OPEN' AND (b.status <> 'ACTIVE' OR e.status <> 'WORKING' OR lower(e.role) NOT IN ('driver','tài xế'))`), '0');
+        const saved = await request('trips', 'GET', '/api/trips/' + t.id);
+        if (saved.status === 'OPEN') {
+          const vehicle = await request('trips', 'GET', '/api/buses/' + b.id);
+          const driverProfile = await request('employees', 'GET', '/employees/' + d.id);
+          assert.equal(vehicle.status, 'ACTIVE');
+          assert.equal(driverProfile.status, 'WORKING');
+          assert.equal(driverProfile.role, 'Driver');
+        }
       });
     }
   }
@@ -308,7 +312,7 @@ async function main() {
     checks++;
   }
   console.log('B3: departure requires previous actual completion');
-  await sql(`UPDATE trips SET departure_date = CURRENT_DATE - 1 WHERE id IN (${t1.id},${t2.id}); UPDATE trips SET status='DEPARTED', bus_id=${b1.id} WHERE id=${t1.id}`);
+  await databases.sql('trips', `UPDATE trips SET departure_date = CURRENT_DATE - 1 WHERE id IN (${t1.id},${t2.id}); UPDATE trips SET status='DEPARTED', bus_id=${b1.id} WHERE id=${t1.id}`);
   await change(t2.id, 'DEPARTED', 409); // giờ kết thúc dự kiến đã qua vẫn phải xác nhận hoàn thành
   await change(t1.id, 'COMPLETED');
   await change(t2.id, 'DEPARTED');
@@ -409,11 +413,11 @@ async function main() {
   await change(closing.id, 'CANCELLED');
 
   await run('node', [join(__dirname, '../employee-service/tests/dashboard-api-smoke.cjs')], {
-    env: { ...env, EMPLOYEE_TEST_ADMIN_TOKEN: admin, EMPLOYEE_TEST_STAFF_TOKEN: jwt('STAFF'), EMPLOYEE_TEST_CLIENT_TOKEN: jwt('CLIENT') },
+    env: { ...env, ...databases.env('employees'), TRIP_INTERNAL_URL: base('trips'), EMPLOYEE_TEST_ADMIN_TOKEN: admin, EMPLOYEE_TEST_STAFF_TOKEN: jwt('STAFF'), EMPLOYEE_TEST_CLIENT_TOKEN: jwt('CLIENT') },
     stdio: 'inherit',
   });
   // Nguồn thật bị mất: Dashboard phải trả 503, không biến lỗi thành số 0.
-  await new Promise(done => { children[0].once('exit', done); children[0].kill(); });
+  await new Promise(done => { bookingProcess.once('exit', done); bookingProcess.kill(); });
   await request('employees', 'GET', `/dashboard/stats?from=${paidDay}&to=${paidDay}`, undefined, 503);
   console.log(`PASS: ${checks} HTTP/concurrency checks; logs: ${work}`);
 }
@@ -424,7 +428,6 @@ main().catch(error => { console.error(error); process.exitCode = 1; }).finally(a
       await new Promise(done => { child.once('exit', done); child.kill(); });
     }
   }
-  if (auth) await new Promise(done => auth.close(done));
   if (smtp) await new Promise(done => smtp.close(done));
   if (pgStarted) await run(pg('pg_ctl'), ['-D', join(work, 'postgres'), '-m', 'fast', '-w', 'stop']);
   console.log('Stopped test services and PostgreSQL.');

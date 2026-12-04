@@ -72,12 +72,22 @@
 	</dependencies>
 
 	<build>
-		<!-- Một nguồn migration dùng chung; không sao chép SQL sang hai nơi để sửa riêng. -->
-		<resources>
-			<resource><directory>src/main/resources</directory></resource>
-			<resource><directory>../booking-service/src/main/resources/db/migration</directory><targetPath>db/migration</targetPath></resource>
-		</resources>
 		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>default-compile</id>
+						<configuration>
+							<compileSourceRoots>
+								<compileSourceRoot>${project.basedir}/src/main/java</compileSourceRoot>
+								<compileSourceRoot>${project.basedir}/../internal-http/src/main/java</compileSourceRoot>
+							</compileSourceRoots>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>

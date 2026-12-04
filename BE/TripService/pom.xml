@@ -82,12 +82,10 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-flyway</artifactId>
-			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
-			<scope>test</scope>
 		</dependency>
 	</dependencies>
 
@@ -95,7 +93,7 @@
 		<testResources>
 			<testResource><directory>src/test/resources</directory></testResource>
 			<testResource>
-				<directory>../booking-service/src/main/resources/db/migration</directory>
+				<directory>../db/legacy/migration</directory>
 				<targetPath>booking-test-migrations</targetPath>
 				<includes>
 					<include>V1__create_tables.sql</include>
@@ -113,6 +111,21 @@
 			</testResource>
 		</testResources>
 		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>default-compile</id>
+						<configuration>
+							<compileSourceRoots>
+								<compileSourceRoot>${project.basedir}/src/main/java</compileSourceRoot>
+								<compileSourceRoot>${project.basedir}/../internal-http/src/main/java</compileSourceRoot>
+							</compileSourceRoots>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>

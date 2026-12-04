@@ -1,6 +1,7 @@
 package com.nhom.booking.trip.repository;
 
 import com.nhom.booking.common.exception.DuplicateResourceException;
+import com.nhom.booking.trip.entity.Trip;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -14,22 +15,10 @@ public class SeatHoldRepository {
 
     public SeatHoldRepository(JdbcClient db) { this.db = db; }
 
-    /** Called under the trip lock. A failed order rolls back the removal of its holds. */
-    public void claimForBooking(long tripId, long busId, List<String> seats, UUID owner, boolean requireHold) {
-        int capacity = db.sql("SELECT seat_count FROM buses WHERE id = ? AND seat_layout_version = 'ABC_ROW_V1'")
-                .param(busId).query(Integer.class).optional()
-                .orElseThrow(() -> new IllegalArgumentException("Sơ đồ xe chưa được hỗ trợ."));
-        for (String seat : seats) {
-            var match = SEAT_CODE.matcher(seat);
-            if (!match.matches()) throw new IllegalArgumentException("Mã ghế không hợp lệ: " + seat);
-            int number = Integer.parseInt(match.group(3));
-            int index = (number - 1) * 3 + (match.group(2).charAt(0) - 'A');
-            long rows = (capacity + 2L) / 3;
-            int floor = number <= (rows + 1) / 2 ? 1 : 2;
-            if (index >= capacity || floor != Integer.parseInt(match.group(1))) {
-                throw new IllegalArgumentException("Ghế không thuộc sơ đồ xe: " + seat);
-            }
-        }
+    /** Booking giữ khóa chuyến tới khi lưu cả đơn và các thay đổi giữ ghế. */
+    public void claimForBooking(Trip trip, List<String> seats, UUID owner, boolean requireHold) {
+        for (String seat : seats) validateSeat(trip, seat);
+        long tripId = trip.getId();
         List<UUID> owners = db.sql("""
                 SELECT owner_token FROM trip_seat_holds WHERE trip_id = :trip AND seat_code IN (:seats)
                 AND expires_at > statement_timestamp()
@@ -42,5 +31,21 @@ public class SeatHoldRepository {
         }
         db.sql("DELETE FROM trip_seat_holds WHERE trip_id = :trip AND seat_code IN (:seats)")
                 .param("trip", tripId).param("seats", seats).update();
+    }
+
+    public void validateSeat(Trip trip, String seat) {
+        if (!"ABC_ROW_V1".equals(trip.getSeatLayoutVersion())) {
+            throw new IllegalArgumentException("Sơ đồ xe chưa được hỗ trợ.");
+        }
+        int capacity = trip.getSeatCount();
+        var match = SEAT_CODE.matcher(seat);
+        if (!match.matches()) throw new IllegalArgumentException("Mã ghế không hợp lệ: " + seat);
+        int number = Integer.parseInt(match.group(3));
+        int index = (number - 1) * 3 + (match.group(2).charAt(0) - 'A');
+        long rows = (capacity + 2L) / 3;
+        int floor = number <= (rows + 1) / 2 ? 1 : 2;
+        if (index >= capacity || floor != Integer.parseInt(match.group(1))) {
+            throw new IllegalArgumentException("Ghế không thuộc sơ đồ xe: " + seat);
+        }
     }
 }

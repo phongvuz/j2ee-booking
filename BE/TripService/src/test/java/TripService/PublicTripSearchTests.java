@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@org.springframework.context.annotation.Import(TripApiFixtures.class)
 class PublicTripSearchTests {
 
     private static final LocalDate TODAY = LocalDate.of(2027, 2, 3);
@@ -132,12 +133,14 @@ class PublicTripSearchTests {
     }
 
     private long trip(String code, Bus bus, LocalDate date, String time, int seats, boolean open) {
-        var trip = new Trip(code, bus, "SGN", "DLT", date, LocalTime.parse(time), new BigDecimal("120000"), seats);
+        var trip = new Trip(code, bus, "SGN", "DLT", date, LocalTime.parse(time), new BigDecimal("120000"));
         if (open) {
             trip.assign(TestDriver.id(db), date.atTime(LocalTime.parse(time)).atZone(TripTimeConfig.VIETNAM)
                     .plusHours(2).toInstant());
             trip.changeStatus(TripStatus.OPEN);
         }
-        return trips.save(trip).getId();
+        long id = trips.saveAndFlush(trip).getId();
+        db.sql("UPDATE trips SET empty_seats = ? WHERE id = ?").params(seats, id).update();
+        return id;
     }
 }

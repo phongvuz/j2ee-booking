@@ -2,10 +2,12 @@ package com.nhom.booking.trip.controller;
 
 import com.nhom.booking.trip.dto.BookedSeatsDTO;
 import com.nhom.booking.common.exception.ResourceNotFoundException;
+import com.nhom.booking.config.SecurityConfig;
 import com.nhom.booking.order.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,8 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(value = TripSeatController.class, properties = {
-        "booking.jwt.issuer=https://issuer.test", "booking.jwt.jwks-uri=http://127.0.0.1:1/keys" })
-@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc(addFilters = false)
+        "app.jwt.issuer=https://issuer.test", "app.jwt.jwks-uri=http://127.0.0.1:1/keys" })
+@Import(SecurityConfig.class)
 class TripSeatControllerTest {
 
     @Autowired

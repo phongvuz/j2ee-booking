@@ -14,6 +14,8 @@ import TripService.trip.entity.TripStatus;
 import TripService.trip.repository.TripSalesRepository;
 import TripService.trip.service.TripSales;
 import TripService.trip.service.DispatchService;
+import TripService.trip.service.BookingGuards;
+import java.util.List;
 import TripService.trip.mapper.TripMapper;
 import TripService.trip.repository.TripRepository;
 import TripService.trip.repository.TripSpecifications;
@@ -24,6 +26,7 @@ import java.time.Clock;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -36,15 +39,17 @@ public class TripServiceImpl implements TripService {
     private final Clock clock;
     private final TripSalesRepository salesRepository;
     private final DispatchService dispatch;
+    private final BookingGuards guards;
 
     public TripServiceImpl(TripRepository tripRepository, BusRepository busRepository, TripMapper tripMapper,
-            Clock clock, TripSalesRepository salesRepository, DispatchService dispatch) {
+            Clock clock, TripSalesRepository salesRepository, DispatchService dispatch, BookingGuards guards) {
         this.tripRepository = tripRepository;
         this.busRepository = busRepository;
         this.tripMapper = tripMapper;
         this.clock = clock;
         this.salesRepository = salesRepository;
         this.dispatch = dispatch;
+        this.guards = guards;
     }
 
     @Override
@@ -59,7 +64,7 @@ public class TripServiceImpl implements TripService {
                 bus.getId(), request.departureDate(), request.departureTime())) {
             throw new BusinessConflictException("This bus already has a trip at the requested departure time.");
         }
-        Trip trip = tripMapper.toEntity(request, bus, bus.getSeatCount());
+        Trip trip = tripMapper.toEntity(request, bus);
         trip.assign(request.driverId(), request.endsAt());
         dispatch.validate(trip, TripStatus.DRAFT);
         if (request.status() != null && request.status() != TripStatus.DRAFT) {
@@ -73,14 +78,16 @@ public class TripServiceImpl implements TripService {
 
     @Override
     public TripResponse getById(Long id) {
-        return tripMapper.toResponse(tripRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip", id)));
+        Trip trip = tripRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Trip", id));
+        salesRepository.applyCounts(List.of(trip));
+        return tripMapper.toResponse(trip);
     }
 
     @Override
     @Transactional
     public TripResponse changeStatus(Long id, TripStatus next) {
         Trip trip = findForUpdate(id);
+        salesRepository.applyCounts(List.of(trip));
         applyStatus(trip, next);
         return tripMapper.toResponse(trip);
     }
@@ -108,9 +115,9 @@ public class TripServiceImpl implements TripService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void confirmRefund(long id, long orderId, String reference, String actor) {
-        findForUpdate(id);
+        if (!tripRepository.existsById(id)) throw new ResourceNotFoundException("Trip", id);
         salesRepository.confirmRefund(id, orderId, reference, actor);
     }
 
@@ -118,9 +125,10 @@ public class TripServiceImpl implements TripService {
     public PageResponse<TripResponse> search(String departure, String destination, LocalDate date,
             Long busId, int page, int size, String keyword) {
         var pageable = PageRequest.of(page, size, Sort.by("departureDate", "departureTime", "id"));
-        return PageResponse.from(tripRepository.findAll(
-                TripSpecifications.search(departure, destination, date, busId).and(TripSpecifications.keyword(keyword)), pageable)
-                .map(tripMapper::toResponse));
+        var result = tripRepository.findAll(TripSpecifications.search(departure, destination, date, busId)
+                .and(TripSpecifications.keyword(keyword)), pageable);
+        salesRepository.applyCounts(result.getContent());
+        return PageResponse.from(result.map(tripMapper::toResponse));
     }
 
     @Override
@@ -132,14 +140,32 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional(readOnly = true)
     public TripTotals totals() {
-        var totals = tripRepository.totals(LocalDate.now(clock));
-        return new TripTotals(totals.getTotal(), totals.getDepartingToday(), totals.getTotalBookings(), totals.getAvgOccupancy());
+        long total = 0;
+        long booked = 0;
+        double occupancy = 0;
+        for (int page = 0; ; page++) {
+            var batch = tripRepository.findAll((trip, query, cb) -> cb.conjunction(),
+                    PageRequest.of(page, 200, Sort.by("id")));
+            salesRepository.applyCounts(batch.getContent());
+            for (Trip trip : batch) {
+                int capacity = trip.getBus().getSeatCount();
+                int occupied = capacity - trip.getEmptySeats();
+                total++;
+                booked += occupied;
+                occupancy += occupied * 100.0 / capacity;
+            }
+            if (!batch.hasNext()) break;
+        }
+        long departingToday = tripRepository.countByDepartureDateAndStatusIn(LocalDate.now(clock),
+                List.of(TripStatus.OPEN, TripStatus.DEPARTED));
+        return new TripTotals(total, departingToday, booked, total == 0 ? 0 : occupancy / total);
     }
 
     @Override
     @Transactional
     public TripResponse update(Long id, TripRequest request) {
         Trip trip = findForUpdate(id);
+        salesRepository.applyCounts(List.of(trip));
         validateRoute(request);
         if (tripRepository.existsByTripCodeAndIdNot(request.tripCode(), id)) {
             throw new BusinessConflictException("Trip code already exists.");
@@ -171,9 +197,7 @@ public class TripServiceImpl implements TripService {
                 bus.getId(), request.departureDate(), request.departureTime(), id)) {
             throw new BusinessConflictException("This bus already has a trip at the requested departure time.");
         }
-        int occupied = trip.getBus().getSeatCount() - trip.getEmptySeats();
-        int emptySeats = bus.getSeatCount() - occupied;
-        tripMapper.updateEntity(request, bus, emptySeats, trip);
+        tripMapper.updateEntity(request, bus, trip);
         Long driver = request.driverId() == null ? trip.getDriverId() : request.driverId();
         var finish = request.endsAt() == null ? trip.getEndsAt() : request.endsAt();
         if (trip.getStatus().locksItinerary() && (!java.util.Objects.equals(driver, trip.getDriverId())
@@ -201,8 +225,10 @@ public class TripServiceImpl implements TripService {
     }
 
     private Trip findForUpdate(Long id) {
-        return tripRepository.findByIdForUpdate(id)
+        Trip trip = tripRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip", id));
+        guards.requireIdle(id);
+        return trip;
     }
 
     private Bus findActiveBusForUpdate(Long id) {
@@ -221,7 +247,6 @@ public class TripServiceImpl implements TripService {
     }
 
     private TripSales sales(Trip trip) {
-        return new TripSales(salesRepository.tickets(trip.getId()), salesRepository.hasLiveHold(trip.getId()),
-                trip.getEmptySeats() < trip.getBus().getSeatCount());
+        return salesRepository.sales(trip.getId());
     }
 }

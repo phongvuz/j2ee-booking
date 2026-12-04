@@ -21,7 +21,6 @@ public final class PublicTripSpecifications {
                 cb.equal(trip.get("status"), TripStatus.OPEN),
                 cb.isNotNull(trip.get("driverId")), cb.isNotNull(trip.get("endsAt")),
                 cb.equal(trip.get("bus").get("status"), BusStatus.ACTIVE),
-                cb.greaterThan(trip.get("availableSeats"), 0),
                 cb.or(cb.greaterThan(trip.get("departureDate"), now.toLocalDate()),
                         cb.and(cb.equal(trip.get("departureDate"), now.toLocalDate()),
                                 cb.greaterThan(trip.get("departureTime"), now.toLocalTime()))));

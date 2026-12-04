@@ -1,6 +1,7 @@
 package TripService.trip.repository;
 
 import TripService.trip.entity.Trip;
+import TripService.trip.entity.TripStatus;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -25,25 +26,15 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
     @Query(value = "SELECT departure AS location FROM trips UNION SELECT destination FROM trips ORDER BY location", nativeQuery = true)
     List<String> locations();
 
-    interface Totals {
-        long getTotal();
-        long getDepartingToday();
-        long getTotalBookings();
-        double getAvgOccupancy();
-    }
-
-    @Query(value = """
-            SELECT count(*) AS total,
-              count(*) FILTER (WHERE t.departure_date = :today AND t.status IN ('OPEN','DEPARTED')) AS "departingToday",
-              coalesce(sum(b.seat_count - t.empty_seats), 0) AS "totalBookings",
-              coalesce(avg((b.seat_count - t.empty_seats) * 100.0 / b.seat_count), 0) AS "avgOccupancy"
-            FROM trips t JOIN buses b ON b.id = t.bus_id
-            """, nativeQuery = true)
-    Totals totals(@Param("today") LocalDate today);
+    long countByDepartureDateAndStatusIn(LocalDate date, List<TripStatus> statuses);
 
     @Query(value = "SELECT EXISTS(SELECT 1 FROM trips WHERE bus_id = :id AND status IN ('OPEN','DEPARTED'))",
             nativeQuery = true)
     boolean hasScheduledBus(long id);
+
+    @Query(value = "SELECT EXISTS(SELECT 1 FROM trips WHERE driver_id = :id AND status IN ('OPEN','DEPARTED'))",
+            nativeQuery = true)
+    boolean hasScheduledDriver(long id);
     boolean existsByBusIdAndDepartureDateAndDepartureTime(Long busId, LocalDate date, LocalTime time);
     boolean existsByBusIdAndDepartureDateAndDepartureTimeAndIdNot(
             Long busId, LocalDate date, LocalTime time, Long id);
