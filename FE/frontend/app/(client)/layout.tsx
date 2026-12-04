@@ -5,12 +5,9 @@ import { Suspense } from "react";
 import CustomerMenu from "@/components/auth/CustomerMenu";
 import AuthModal from "@/components/auth/AuthModal";
 import { currentSession } from "@/lib/session";
-import { spring } from "@/lib/spring";
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
-  const [session, providers] = await Promise.all([
-    currentSession().catch(() => null), spring<{ google: boolean }>("auth", "/api/auth/providers").catch(() => ({ google: false })),
-  ]);
+  const session = await currentSession().catch(() => null);
   return (
     <div className="bg-brand-bg text-brand-text flex flex-col min-h-screen font-sans selection:bg-brand-primary selection:text-white">
       {/* Top Header */}
@@ -81,7 +78,7 @@ export default async function ClientLayout({ children }: { children: React.React
 
       <main className="flex-1">{children}</main>
       <Suspense fallback={null}>
-        <AuthModal google={providers.google} />
+        <AuthModal />
       </Suspense>
       <footer className="relative bg-brand-dark text-slate-200 mt-20 pt-16 pb-12 overflow-hidden">
         {/* Organic Wave Top Divider */}

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FaSpinner } from "react-icons/fa";
 import { FiAlertTriangle } from "react-icons/fi";
 import { useRef, useState } from "react";
@@ -58,7 +57,7 @@ export default function LoginForm({ onSuccess, onRegister, variant = "customer" 
   };
 
   return (
-    <form onSubmit={handleSubmit} aria-busy={isPending} className="mt-8 space-y-5">
+    <form onSubmit={handleSubmit} aria-busy={isPending} className={`${isAdmin ? "mt-8" : "mt-4"} space-y-5`}>
       {error && (
         <div role="alert" className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl flex items-center gap-2">
           <span><FiAlertTriangle aria-hidden="true" className="inline-block shrink-0 align-middle" /></span>

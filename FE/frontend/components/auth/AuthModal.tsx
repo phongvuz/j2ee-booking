@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { FcGoogle } from "react-icons/fc";
 import { FiNavigation, FiX } from "react-icons/fi";
 import { authModalUrl, safeAuthReturnTo, type AuthMode } from "@/lib/auth-navigation";
 import LoginForm from "./LoginForm";
@@ -9,7 +10,7 @@ import RegisterForm from "./RegisterForm";
 
 function AuthDialog({ mode, onClose, onSwitch, onLogin, googleUrl, authError }: {
   mode: AuthMode;
-  googleUrl?: string;
+  googleUrl: string;
   authError?: string;
   onClose: () => void;
   onSwitch: (mode: AuthMode) => void;
@@ -39,7 +40,7 @@ function AuthDialog({ mode, onClose, onSwitch, onLogin, googleUrl, authError }: 
     <dialog
       ref={dialogRef}
       aria-labelledby="auth-modal-title"
-      aria-describedby="auth-modal-description"
+      aria-describedby={authError ? "auth-modal-error" : undefined}
       aria-modal="true"
       className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-brand-border bg-white p-0 text-brand-text shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
@@ -77,19 +78,26 @@ function AuthDialog({ mode, onClose, onSwitch, onLogin, googleUrl, authError }: 
           <h2 id="auth-modal-title" className="mt-4 text-2xl font-black tracking-tight">
             {isLogin ? "Đăng nhập" : "Đăng ký tài khoản"}
           </h2>
-          
-        </div>  
-        {authError && <p role="alert" className="mt-3 text-sm text-red-700">{authError}</p>}
+        </div>
+        {authError && <p id="auth-modal-error" role="alert" className="mt-3 text-sm text-red-700">{authError}</p>}
         {isLogin ? <>
+          <a href={googleUrl} className="mt-5 flex min-h-11 w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary">
+            <FcGoogle aria-hidden="true" className="h-5 w-5 shrink-0" />
+            Đăng nhập bằng Google
+          </a>
+          <div className="mt-4 flex items-center gap-3 text-xs text-slate-500">
+            <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />
+            hoặc
+            <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />
+          </div>
           <LoginForm onSuccess={onLogin} onRegister={() => onSwitch("register")} />
-          {googleUrl && <a href={googleUrl} className="mt-4 block rounded-xl border border-slate-300 py-3 text-center font-semibold hover:bg-slate-50">Đăng nhập bằng Google</a>}
         </> : <RegisterForm onSuccess={onLogin} onLogin={() => onSwitch("login")} />}
       </div>
     </dialog>
   );
 }
 
-export default function AuthModal({ google }: { google: boolean }) {
+export default function AuthModal() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const mode = searchParams.get("auth");
@@ -100,9 +108,9 @@ export default function AuthModal({ google }: { google: boolean }) {
   const oauthError = searchParams.get("authError");
   return <AuthDialog
     key={mode}
-    googleUrl={google ? `/api/auth/google/start?next=${encodeURIComponent(next)}` : undefined}
+    googleUrl={`/api/auth/google/start?next=${encodeURIComponent(next)}`}
     authError={oauthError === "account_link_required" ? "Email đã có tài khoản. Hãy đăng nhập bằng mật khẩu rồi liên kết Google trong Hồ sơ."
-      : oauthError === "unavailable" ? "Đăng nhập Google chưa được cấu hình."
+      : oauthError === "unavailable" ? "Đăng nhập Google hiện chưa khả dụng. Vui lòng thử lại sau."
       : oauthError ? "Không thể đăng nhập Google. Vui lòng thử lại." : undefined}
     mode={mode}
     onClose={() => window.history.replaceState(null, "", cleanUrl())}

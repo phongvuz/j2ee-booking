@@ -11,11 +11,14 @@ const password = z.string().min(1).max(72);
 export async function GET(request: NextRequest, { params }: Context) {
   try {
     const action = (await params).action.join("/");
-    const providers = await spring<{ google: boolean }>("auth", "/api/auth/providers");
-    if (action === "providers") return Response.json(providers);
+    if (action === "providers") return Response.json(await spring("auth", "/api/auth/providers"));
     if (action !== "google/start") return new Response(null, { status: 404 });
     const next = safeAuthReturnTo(request.nextUrl.searchParams.get("next")) ?? "/";
-    if (!providers.google) return NextResponse.redirect(new URL("/?auth=login&authError=unavailable", appOrigin()));
+    const providers = await spring<{ google: boolean }>("auth", "/api/auth/providers").catch(() => null);
+    if (!providers?.google) {
+      const query = buildQuery({ auth: "login", authError: "unavailable", next });
+      return NextResponse.redirect(new URL(`/?${query}`, appOrigin()), { headers: { "Cache-Control": "no-store" } });
+    }
     const { verifier, challenge } = makeVerifier();
     const publicAuth = process.env.AUTH_PUBLIC_URL ?? "http://localhost:8090";
     const response = NextResponse.redirect(new URL(`/api/auth/google/start?${buildQuery({ codeChallenge: challenge })}`, publicAuth));

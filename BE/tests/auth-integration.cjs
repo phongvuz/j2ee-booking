@@ -200,6 +200,23 @@ async function main() {
   assert.deepEqual(await request('auth', 'GET', '/.well-known/jwks.json', undefined, 200, ''), keyBefore);
   assert.equal((await request('auth', 'GET', '/api/auth/providers', undefined, 200, '')).google, false);
   await request('auth', 'GET', `/api/auth/google/start?codeChallenge=${'a'.repeat(43)}`, undefined, 503, '');
+  if (webEnabled) {
+    const webOrigin = base('web');
+    const startPath = '/api/auth/google/start?next=%2Fprofile';
+    const unavailable = await fetch(webOrigin + startPath, { redirect: 'manual' });
+    assert.equal(unavailable.status, 307);
+    assert.equal(unavailable.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(unavailable.headers.getSetCookie(), []);
+    const retry = new URL(unavailable.headers.get('location'), webOrigin);
+    assert.equal(retry.origin, webOrigin);
+    assert.equal(retry.searchParams.get('authError'), 'unavailable');
+    assert.equal(retry.searchParams.get('next'), '/profile');
+    const loginPage = await fetch(retry);
+    assert.equal(loginPage.status, 200);
+    const html = await loginPage.text();
+    assert.ok(html.includes(`href="${startPath}"`));
+    assert.match(html, /Đăng nhập Google hiện chưa khả dụng/);
+  }
   await request('auth', 'GET', '/api/auth/me', undefined, 200, accounts.alice.accessToken);
   await request('auth', 'POST', '/api/auth/login', { username: env.AUTH_ADMIN_USERNAME, password: env.AUTH_ADMIN_PASSWORD }, 200, '');
   if (eurekaEnabled) await runDiscoveryScenarios({ request, base });

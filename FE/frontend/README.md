@@ -24,7 +24,7 @@ Cấu hình tại `FE/frontend/.env.local` khi cổng hoặc hostname thực t�
 
 Đăng nhập Google cần OAuth client loại Web application và cấu hình tại AuthService. Đặt `AUTH_FRONTEND_CALLBACK_URL` thành `APP_ORIGIN/auth/callback`. Google Cloud cần redirect URI `AUTH_PUBLIC_URL/login/oauth2/code/google`. [Cấu hình Google](../../BE/AuthService/README.md#cấu-hình-đăng-nhập-google)
 
-Nút Google xuất hiện khi `/api/auth/providers` báo `google: true`. Với môi trường local,
+Nút Google luôn hiện trong hộp đăng nhập khách hàng. Khi bấm, frontend kiểm tra `/api/auth/providers` và báo nếu Google chưa khả dụng. Với môi trường local,
 mở trình duyệt bằng `http://localhost:3000` và dùng cùng hostname trong callback.
 Điền Client ID/Secret tại `BE/.env`, rồi khởi động lại backend bằng Compose với
 `--env-file BE/.env`; frontend giữ các URL dịch vụ trong `.env.local`.

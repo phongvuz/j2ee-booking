@@ -177,7 +177,7 @@ Auth dùng Spring Security OAuth2 Login với Authorization Code, chỉ xin open
 
 | Hiện tượng | Cách kiểm tra |
 | --- | --- |
-| Chưa thấy nút Google | Kiểm tra providers; điền đủ hai khóa, bật Google và khởi động lại Auth |
+| Bấm nút Google và thấy thông báo chưa khả dụng | Kiểm tra AuthService và providers, điền đủ hai khóa, bật Google và khởi động lại Auth |
 | `redirect_uri_mismatch` | URI trong Google Cloud phải khớp chính xác callback Auth ở cổng 8090 |
 | `invalid_client` | Kiểm tra cặp Client ID/Secret thuộc cùng OAuth client Web application |
 | Google báo không có quyền truy cập | Kiểm tra Audience và tài khoản demo trong Test users |
