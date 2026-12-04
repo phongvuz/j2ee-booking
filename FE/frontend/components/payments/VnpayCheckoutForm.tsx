@@ -5,6 +5,14 @@ import { getErrorMessage, requestJson } from "@/lib/api-client";
 
 const inputClass = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-brand-primary";
 
+export async function openVnpayCheckout(pnr: string, phone: string, email?: string) {
+  const result = await requestJson<{ data: { paymentUrl: string } }>("/api/payments/vnpay", {
+    method: "POST",
+    body: JSON.stringify({ pnr, phone, email }),
+  });
+  window.location.assign(result.data.paymentUrl);
+}
+
 export default function VnpayCheckoutForm({ defaults }: { defaults?: { pnr?: string; phone?: string; email?: string } }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -21,11 +29,7 @@ export default function VnpayCheckoutForm({ defaults }: { defaults?: { pnr?: str
     setPending(true);
 
     try {
-      const result = await requestJson<{ data: { paymentUrl: string } }>("/api/payments/vnpay", {
-        method: "POST",
-        body: JSON.stringify({ pnr, phone, email: email || undefined }),
-      });
-      window.location.assign(result.data.paymentUrl);
+      await openVnpayCheckout(pnr, phone, email || undefined);
     } catch (failure) {
       setError(getErrorMessage(failure));
       setPending(false);

@@ -26,9 +26,9 @@ test("checkout accepts both VNPay Sandbox hosts and rejects other payment URLs",
   }
 });
 
-test("VNPay return shows payment success before the ticket is confirmed only for a verified result", async () => {
+test("VNPay result shows the receipt only when Booking confirms payment", async () => {
   for (const [status, heading] of [
-    ["PENDING", "Thanh toán thành công trên VNPay"],
+    ["PENDING", "Đang xác nhận vé"],
     ["PAID", "Thanh toán thành công"],
     ["FAILED", "Giao dịch chưa thành công"],
     ["INVALID", "Kết quả VNPay không hợp lệ"],
@@ -39,11 +39,20 @@ test("VNPay return shows payment success before the ticket is confirmed only for
         requestBookingPayment: async () => Response.json({ data: status }),
       },
     });
-    const page = await SuccessPage({ searchParams: Promise.resolve({ vnp_SecureHash: "test", vnp_ResponseCode: "00" }) });
+    const page = await SuccessPage({ searchParams: Promise.resolve({
+      vnp_SecureHash: "test", vnp_ResponseCode: "00", vnp_TransactionNo: "123456", vnp_Amount: "30000000",
+    }) });
     const html = renderToStaticMarkup(page);
     assert.ok(html.includes(`>${heading}</h1>`), status);
+    if (status === "PAID") {
+      assert.match(html, /email bạn đã cung cấp/);
+      assert.match(html, /Mã giao dịch VNPay.*>123456</);
+      assert.match(html, /Số tiền đã thanh toán.*>300\.000đ</);
+    } else {
+      assert.doesNotMatch(html, /Số tiền đã thanh toán/);
+    }
     if (status === "PENDING") {
-      assert.match(html, /Hệ thống đang xác nhận vé/);
+      assert.match(html, /Kiểm tra lại/);
       assert.doesNotMatch(html, /href="\/payment"/);
     }
   }
