@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import SeatMap from "./SeatMap";
 import BookingForm from "./BookingForm";
 import generateSeats from "./seatUtils";
-import VnpayCheckoutForm from "@/components/payments/VnpayCheckoutForm";
+import { openVnpayCheckout } from "@/components/payments/VnpayCheckoutForm";
 import { getErrorMessage, requestJson } from "@/lib/api-client";
 import type { SeatState } from "@/lib/booking-api";
 import { normalizeSeat } from "@/lib/seats";
@@ -73,18 +73,25 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
     finally { await sync(); active.current = false; setBusy(false); }
   }
 
-  async function checkout(event: React.FormEvent) {
-    event.preventDefault();
-    if (active.current || !connected || !selected.length) return;
+  async function checkout() {
+    if (active.current || (!created && (!connected || !selected.length))) return;
     active.current = true;
     setBusy(true);
     setError("");
+    let order = created;
     try {
-      const result = await requestJson<{ data: Created }>("/api/bookings", { method: "POST",
-        body: JSON.stringify({ tripId, seats: selected.map(({ seat }) => seat), fullName: name, phone, email }),
-      });
-      setCreated(result.data);
-    } catch (error) { setError(getErrorMessage(error)); await sync(); }
+      if (!order) {
+        const result = await requestJson<{ data: Created }>("/api/bookings", { method: "POST",
+          body: JSON.stringify({ tripId, seats: selected.map(({ seat }) => seat), fullName: name, phone, email }),
+        });
+        order = result.data;
+        setCreated(order);
+      }
+      await openVnpayCheckout(order.pnr, phone.trim());
+    } catch (error) {
+      setError(getErrorMessage(error));
+      if (!order) await sync();
+    }
     finally { active.current = false; setBusy(false); }
   }
 
@@ -92,7 +99,11 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
     <h3 className="text-xl font-bold">Đơn đang chờ thanh toán</h3>
     <p className="mt-2">Mã đặt chỗ <strong>{created.pnr}</strong> · {formatPrice(created.totalPrice)}</p>
     <p className="text-sm text-slate-600">Thanh toán trước {new Date(created.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}.</p>
-    <VnpayCheckoutForm defaults={{ pnr: created.pnr, phone, email }} />
+    {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+    <button type="button" disabled={busy} onClick={() => void checkout()}
+      className="mt-4 w-full rounded-lg bg-brand-primary px-4 py-3 font-semibold text-white hover:bg-brand-dark disabled:opacity-60">
+      {busy ? "Đang mở VNPay…" : "Tiếp tục thanh toán qua VNPay"}
+    </button>
   </section>;
 
   return <div className="flex flex-col gap-8 md:flex-row">
@@ -107,7 +118,7 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
       <BookingForm tripId={tripId} selectedSeats={selectedSeats} pricePerSeat={pricePerSeat}
         totalPrice={selectedSeats.length * pricePerSeat} passengerName={name} passengerPhone={phone} passengerEmail={email}
         isSubmitting={busy || !connected} errorMessage={error} onNameChange={setName} onPhoneChange={setPhone}
-        onEmailChange={setEmail} onSubmit={checkout} />
+        onEmailChange={setEmail} onSubmit={(event) => { event.preventDefault(); void checkout(); }} />
     </div>
   </div>;
 }

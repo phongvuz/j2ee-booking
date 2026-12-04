@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FaSpinner } from "react-icons/fa";
 import { FiAlertTriangle } from "react-icons/fi";
 import { useRef, useState } from "react";

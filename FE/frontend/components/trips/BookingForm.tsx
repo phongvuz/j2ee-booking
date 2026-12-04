@@ -126,7 +126,7 @@ export default function BookingForm({
               : "bg-gray-300 text-gray-500 cursor-not-allowed"
           }`}
         >
-          {isSubmitting ? "Đang xử lý đặt vé..." : "Xác nhận đặt vé"}
+          {isSubmitting ? "Đang xử lý đặt vé…" : "Xác nhận và thanh toán VNPay"}
         </button>
       </form>
     </div>
