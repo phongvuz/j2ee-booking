@@ -38,7 +38,7 @@ export default function VnpayCheckoutForm({ defaults }: { defaults?: { pnr?: str
 
   return <form method="post" onSubmit={pay} aria-busy={pending} className="mt-6">
     <fieldset disabled={pending} className="space-y-4">
-      <label className="block text-sm font-semibold">Mã đặt chỗ (PNR)
+      <label className="block text-sm font-semibold">Mã đặt chỗ
         <input name="pnr" defaultValue={defaults?.pnr} required maxLength={30} autoComplete="off" className={inputClass} />
       </label>
       <label className="block text-sm font-semibold">Số điện thoại đặt vé
@@ -51,7 +51,7 @@ export default function VnpayCheckoutForm({ defaults }: { defaults?: { pnr?: str
       <p id="vnpay-email-note" className="text-sm text-slate-600">Có thể bỏ trống nếu đơn đã có email.</p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button type="submit" className="w-full rounded-lg bg-brand-primary px-4 py-3 font-semibold text-white hover:bg-brand-dark disabled:opacity-60">
-        {pending ? "Đang mở VNPay…" : "Tiếp tục đến VNPay Sandbox"}
+        {pending ? "Đang mở VNPay…" : "Thanh toán ngay"}
       </button>
     </fieldset>
   </form>;

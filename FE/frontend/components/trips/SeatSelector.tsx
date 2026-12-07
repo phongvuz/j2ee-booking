@@ -5,7 +5,7 @@ import SeatMap from "./SeatMap";
 import BookingForm from "./BookingForm";
 import generateSeats from "./seatUtils";
 import { openVnpayCheckout } from "@/components/payments/VnpayCheckoutForm";
-import { getErrorMessage, requestJson } from "@/lib/api-client";
+import { ApiError, getErrorMessage, requestJson } from "@/lib/api-client";
 import type { SeatState } from "@/lib/booking-api";
 import { normalizeSeat } from "@/lib/seats";
 import { formatPrice } from "@/lib/trip-display";
@@ -22,6 +22,7 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [canBookAsGuest, setCanBookAsGuest] = useState(false);
   const [connected, setConnected] = useState(false);
   const [created, setCreated] = useState<Created | null>(null);
   const active = useRef(false);
@@ -73,7 +74,7 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
     finally { await sync(); active.current = false; setBusy(false); }
   }
 
-  async function checkout() {
+  async function checkout(asGuest = false) {
     if (active.current || (!created && (!connected || !selected.length))) return;
     active.current = true;
     setBusy(true);
@@ -82,7 +83,7 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
     try {
       if (!order) {
         const result = await requestJson<{ data: Created }>("/api/bookings", { method: "POST",
-          body: JSON.stringify({ tripId, seats: selected.map(({ seat }) => seat), fullName: name, phone, email }),
+          body: JSON.stringify({ tripId, seats: selected.map(({ seat }) => seat), fullName: name, phone, email, asGuest }),
         });
         order = result.data;
         setCreated(order);
@@ -90,6 +91,7 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
       await openVnpayCheckout(order.pnr, phone.trim());
     } catch (error) {
       setError(getErrorMessage(error));
+      if (error instanceof ApiError && error.errors?.includes("BOOKING_SESSION_EXPIRED")) setCanBookAsGuest(true);
       if (!order) await sync();
     }
     finally { active.current = false; setBusy(false); }
@@ -108,17 +110,17 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
 
   return <div className="flex flex-col gap-8 md:flex-row">
     <div className="md:w-7/12">
-      {connected
-        ? <p className="mb-3 text-sm text-slate-600">Ghế được giữ tối đa 5 phút. Mỗi đơn đặt tối đa 5 ghế.</p>
-        : <p role="status" className="mb-3 text-sm text-amber-800">Đang kết nối để lấy tình trạng ghế.</p>}
       <SeatMap seats={seats} selectedSeats={selectedSeats} remoteSeatNumbers={heldByOthers}
         isRealtimeEnabled isSubmitting={busy || !connected} onToggleSeat={(seat) => void toggle(seat)} />
     </div>
     <div className="md:w-5/12">
       <BookingForm tripId={tripId} selectedSeats={selectedSeats} pricePerSeat={pricePerSeat}
         totalPrice={selectedSeats.length * pricePerSeat} passengerName={name} passengerPhone={phone} passengerEmail={email}
-        isSubmitting={busy || !connected} errorMessage={error} onNameChange={setName} onPhoneChange={setPhone}
-        onEmailChange={setEmail} onSubmit={(event) => { event.preventDefault(); void checkout(); }} />
+        isSubmitting={busy || !connected} errorMessage={error} canBookAsGuest={canBookAsGuest}
+        onNameChange={setName} onPhoneChange={setPhone} onEmailChange={setEmail} onSubmit={(event) => {
+          event.preventDefault();
+          void checkout((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "guest");
+        }} />
     </div>
   </div>;
 }

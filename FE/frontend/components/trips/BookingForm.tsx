@@ -12,6 +12,7 @@ interface BookingFormProps {
   passengerEmail: string;
   isSubmitting: boolean;
   errorMessage: string;
+  canBookAsGuest: boolean;
   onNameChange: (value: string) => void;
   onPhoneChange: (value: string) => void;
   onEmailChange: (value: string) => void;
@@ -28,6 +29,7 @@ export default function BookingForm({
   passengerEmail,
   isSubmitting,
   errorMessage,
+  canBookAsGuest,
   onNameChange,
   onPhoneChange,
   onEmailChange,
@@ -126,8 +128,12 @@ export default function BookingForm({
               : "bg-gray-300 text-gray-500 cursor-not-allowed"
           }`}
         >
-          {isSubmitting ? "Đang xử lý đặt vé…" : "Xác nhận và thanh toán VNPay"}
+          {isSubmitting ? "Đang xử lý đặt vé…" : "Xác nhận và thanh toán"}
         </button>
+        {canBookAsGuest && <button type="submit" value="guest" disabled={selectedSeats.length === 0 || isSubmitting}
+          className="mt-2 w-full rounded-md border border-brand-primary px-4 py-3 font-semibold text-brand-primary hover:bg-gray-50 disabled:opacity-50">
+          Tiếp tục với tư cách khách
+        </button>}
       </form>
     </div>
   );

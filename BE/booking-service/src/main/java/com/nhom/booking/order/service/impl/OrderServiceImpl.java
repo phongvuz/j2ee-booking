@@ -5,10 +5,12 @@ import com.nhom.booking.trip.dto.BookedSeatsDTO;
 import com.nhom.booking.order.dto.OrderCreateRequest;
 import com.nhom.booking.order.dto.OrderDTO;
 import com.nhom.booking.order.dto.OrderFilters;
+import com.nhom.booking.order.dto.OrderLookupDTO;
 import com.nhom.booking.order.dto.OrderUpdateRequest;
 import com.nhom.booking.order.entity.Order;
 import com.nhom.booking.order.entity.OrderSeat;
 import com.nhom.booking.order.entity.OrderStatus;
+import com.nhom.booking.order.entity.TicketCancellation;
 import com.nhom.booking.payment.entity.PaymentMethod;
 import com.nhom.booking.trip.entity.Trip;
 import com.nhom.booking.common.exception.DuplicateResourceException;
@@ -26,6 +28,7 @@ import com.nhom.booking.order.service.AuthClient;
 import com.nhom.booking.trip.service.TripClient;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -95,7 +98,7 @@ public class OrderServiceImpl implements OrderService {
                 predicates.add(cb.equal(root.get("userId"), ownerId));
             }
             if (filters != null) {
-                addOrderFilters(filters, root, cb, predicates);
+                addOrderFilters(filters, root, query, cb, predicates);
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
@@ -104,9 +107,18 @@ public class OrderServiceImpl implements OrderService {
         return PageResponse.from(result);
     }
 
-    private void addOrderFilters(OrderFilters filters, Root<Order> order, CriteriaBuilder cb, List<Predicate> predicates) {
+    private void addOrderFilters(OrderFilters filters, Root<Order> order, CriteriaQuery<?> query,
+                                 CriteriaBuilder cb, List<Predicate> predicates) {
         if (filters.status() != null) {
             predicates.add(cb.equal(order.get("status"), filters.status()));
+        }
+        if (filters.refunded() != null) {
+            var refund = query.subquery(Integer.class);
+            var cancellation = refund.from(TicketCancellation.class);
+            refund.select(cb.literal(1)).where(cb.equal(cancellation.get("ticket").get("order"), order),
+                    cb.isNotNull(cancellation.get("refundedAt")));
+            Predicate refunded = cb.or(cb.exists(refund), cb.isNotNull(order.get("refundReference")));
+            predicates.add(filters.refunded() ? refunded : cb.not(refunded));
         }
         if (filters.pnr() != null && !filters.pnr().isBlank()) {
             predicates.add(cb.equal(cb.upper(order.get("pnrCode")), filters.pnr().trim().toUpperCase(Locale.ROOT)));
@@ -128,17 +140,11 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(readOnly = true)
-    public OrderDTO lookup(String pnr, String phone) {
-        String normalizedPhone = BookingPhone.normalize(phone);
-        if (pnr == null || pnr.isBlank() || pnr.length() > 30 || normalizedPhone == null) {
-            throw lookupNotFound();
-        }
-        Order order = orderRepository
-                .findByPnrCodeIgnoreCaseAndCustomerPhone(pnr.trim(), normalizedPhone)
-                .orElseThrow(this::lookupNotFound);
-        OrderDTO result = orderMapper.toDTO(order);
-        result.setUserId(null);
-        return result;
+    public OrderLookupDTO lookup(String pnr, Long ownerId) {
+        Order order = orderRepository.findByPnrCodeIgnoreCase(pnr)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé với mã đặt chỗ đã nhập"));
+        OrderDTO details = ownerId != null && ownerId.equals(order.getUserId()) ? orderMapper.toDTO(order) : null;
+        return new OrderLookupDTO(order.getPnrCode(), order.getStatus(), details);
     }
 
     @Override
@@ -365,10 +371,6 @@ public class OrderServiceImpl implements OrderService {
         if (ownerId != null && !ownerId.equals(order.getUserId())) {
             throw orderNotFound(order.getId());
         }
-    }
-
-    private ResourceNotFoundException lookupNotFound() {
-        return new ResourceNotFoundException("Không tìm thấy vé với thông tin đã nhập");
     }
 
     private String requirePhone(String phone) {

@@ -38,7 +38,7 @@ export function TripStats({ stats }: TripStatsProps) {
         <p className="text-xs font-semibold text-purple-600 uppercase tracking-wider mb-1">
           Tỷ lệ lấp đầy
         </p>
-        <p className="text-2xl font-bold text-purple-700">{stats.avgOccupancy}%</p>
+        <p className="text-2xl font-bold text-purple-700">{stats.avgOccupancy.toFixed(2)}%</p>
         <p className="text-[11px] text-purple-600 mt-1">Hiệu suất vận hành</p>
       </div>
     </div>

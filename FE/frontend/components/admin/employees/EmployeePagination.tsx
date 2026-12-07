@@ -1,26 +1,48 @@
 "use client";
 
 import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
-import { PaginationMeta } from "@/types";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import type { PaginationMeta } from "@/types";
+import { buildQuery } from "@/lib/api-client";
+import { tablePageSizes } from "@/lib/query-params";
 
-interface EmployeePaginationProps {
+type EmployeePaginationProps = {
   pagination: PaginationMeta;
-  onPageChange: (page: number) => void;
-  onLimitChange: (limit: number) => void;
-}
+  itemLabel?: string;
+} & (
+  | { onPageChange: (page: number) => void; onLimitChange: (limit: number) => void; route?: never }
+  | { route: { pathname: string; filters?: Record<string, string | undefined> }; onPageChange?: never; onLimitChange?: never }
+);
+
+const arrowClass = "inline-flex items-center gap-1 rounded border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed";
 
 export function EmployeePagination({
   pagination,
+  itemLabel = "nhân viên",
+  route,
   onPageChange,
   onLimitChange,
 }: EmployeePaginationProps) {
+  const router = useRouter();
   const { page, limit, total, totalPages } = pagination;
 
-  let start = 0;
-  if (total !== 0) {
-    start = (page - 1) * limit + 1;
+  const offset = (page - 1) * limit;
+  const start = offset < total ? offset + 1 : 0;
+  const end = start ? Math.min(page * limit, total) : 0;
+
+  function pageHref(target: number, size: number) {
+    return `${route?.pathname}?${buildQuery({ ...route?.filters, page: target, limit: size })}`;
   }
-  const end = Math.min(page * limit, total);
+
+  function pageControl(target: number, label: ReactNode, className: string, title: string, disabled = false) {
+    const current = target === page ? "page" : undefined;
+    return route && !disabled
+      ? <Link key={title} href={pageHref(target, limit)} title={title} aria-current={current} className={className}>{label}</Link>
+      : <button key={title} type="button" disabled={disabled} title={title} aria-current={current} className={className}
+          onClick={() => onPageChange?.(target)}>{label}</button>;
+  }
 
   // Generate page numbers to show
   function getPageNumbers() {
@@ -44,55 +66,40 @@ export function EmployeePagination({
   }
 
   return (
-    <div className="p-4 border-t border-gray-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-600">
+    <nav aria-label="Phân trang" className="p-4 border-t border-gray-200 bg-white flex flex-col sm:flex-row sm:flex-wrap items-center justify-between gap-4 text-sm text-gray-600">
       {/* Total records and page size selector */}
       <div className="flex items-center gap-3">
         <span>
           Hiển thị <span className="font-semibold text-gray-900">{start}</span> -{" "}
           <span className="font-semibold text-gray-900">{end}</span> trên{" "}
-          <span className="font-semibold text-gray-900">{total}</span> nhân viên
+          <span className="font-semibold text-gray-900">{total}</span> {itemLabel}
         </span>
 
-        <div className="flex items-center gap-1.5 pl-3 border-l border-gray-200">
+        <label className="flex items-center gap-1.5 pl-3 border-l border-gray-200">
           <span className="text-xs text-gray-500">Mỗi trang:</span>
           <select
             value={limit}
-            onChange={(e) => onLimitChange(Number(e.target.value))}
+            onChange={(event) => {
+              const size = Number(event.target.value);
+              if (route) router.push(pageHref(1, size));
+              else onLimitChange?.(size);
+            }}
             className="border border-gray-300 rounded px-2 py-1 text-xs text-gray-700 bg-white focus:outline-none focus:border-brand-primary cursor-pointer"
           >
-            <option value={10}>10</option>
-            <option value={12}>12</option>
-            <option value={20}>20</option>
-            <option value={50}>50</option>
+            {tablePageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
-        </div>
+        </label>
       </div>
 
       {/* Navigation Buttons */}
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1}
-          className="px-2.5 py-1.5 rounded border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          title="Trang trước"
-        >
-          <FiArrowLeft aria-hidden="true" className="inline-block shrink-0 align-middle" /> Trước
-        </button>
-
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        {pageControl(Math.min(page - 1, Math.max(totalPages, 1)), <><FiArrowLeft aria-hidden="true" /> Trước</>, arrowClass, "Trang trước", page <= 1)}
         {getPageNumbers().map((p, idx) =>
           typeof p === "number" ? (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => onPageChange(p)}
-              className={`w-8 h-8 rounded text-xs font-semibold transition-colors cursor-pointer ${p === page
+            pageControl(p, p, `inline-flex h-8 w-8 items-center justify-center rounded text-xs font-semibold ${p === page
                 ? "bg-brand-primary text-white shadow-sm"
                 : "border border-gray-200 text-gray-700 hover:bg-gray-100"
-                }`}
-            >
-              {p}
-            </button>
+                }`, `Trang ${p}`)
           ) : (
             <span key={idx} className="px-1 text-xs text-gray-400">
               ...
@@ -100,16 +107,8 @@ export function EmployeePagination({
           )
         )}
 
-        <button
-          type="button"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages}
-          className="px-2.5 py-1.5 rounded border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          title="Trang tiếp"
-        >
-          Sau <FiArrowRight aria-hidden="true" className="inline-block shrink-0 align-middle" />
-        </button>
+        {pageControl(page + 1, <>Sau <FiArrowRight aria-hidden="true" /></>, arrowClass, "Trang tiếp", page >= totalPages)}
       </div>
-    </div>
+    </nav>
   );
 }

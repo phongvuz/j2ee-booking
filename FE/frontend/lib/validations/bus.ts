@@ -13,7 +13,7 @@ export const busSchema = z.object({
     .trim()
     .min(2, "Vui lòng chọn hoặc nhập loại xe"),
   capacity: z.coerce
-    .number()
+    .number("Số ghế phải là số nguyên")
     .int("Số ghế phải là số nguyên")
     .min(1, "Số lượng ghế phải từ 1 trở lên")
     .max(60, "Số lượng ghế không vượt quá 60"),
@@ -27,7 +27,7 @@ export const busSchema = z.object({
     .optional()
     .or(z.literal("")),
   year: z.union([z.literal("").transform(() => null), z.coerce
-    .number().int()
+    .number().int("Năm sản xuất phải là số nguyên")
     .min(2000, "Năm sản xuất từ năm 2000 trở đi")
     .max(new Date().getFullYear() + 1, "Năm sản xuất không hợp lệ")
     .optional()

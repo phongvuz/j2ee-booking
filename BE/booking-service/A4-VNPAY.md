@@ -60,7 +60,7 @@ tới URL VNPay do Booking tạo. Khi khách quay về `/success`, Next.js chuy�
 
 ## Chương 3. Validate Data, Enum và Response
 
-`@Valid` kiểm tra DTO có `@NotBlank`, `@Size` và `@Email`. Tra cứu và checkout dùng chung giới hạn lượt theo số điện thoại chuẩn hóa và địa chỉ kết nối. `PaymentMethod`, `PaymentReceipt.Status` và `TicketEmail.Status` mô tả trạng thái trong code và database.
+`@Valid` kiểm tra DTO có `@NotBlank`, `@Size` và `@Email`. Checkout giới hạn lượt theo số điện thoại chuẩn hóa, tra cứu giới hạn theo PNR, và cả hai dùng chung giới hạn theo địa chỉ kết nối. `PaymentMethod`, `PaymentReceipt.Status` và `TicketEmail.Status` mô tả trạng thái trong code và database.
 
 API thanh toán trả `{status, data}` khi thành công. IPN trả đúng giao thức VNPay với `RspCode` và `Message`. Backend lấy giá từ đơn, lưu số gửi sang VNPay theo quy ước VND nhân 100. Checkout và IPN cùng đọc hạn `expiresAt` của đơn. [Đặc tả VNPay Sandbox](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html)
 

@@ -6,3 +6,9 @@ export function positiveInteger(value: unknown, fallback: number, maximum = Numb
   const number = Number(value);
   return Number.isSafeInteger(number) && number > 0 ? Math.min(number, maximum) : fallback;
 }
+
+export const tablePageSizes = ["10", "12", "20", "50"] as const;
+
+export function tablePageSize(value: string | string[] | undefined): number {
+  return Number(readOption(typeof value === "string" ? value : null, tablePageSizes, "20"));
+}

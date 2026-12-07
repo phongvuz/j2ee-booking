@@ -16,6 +16,7 @@ interface ToastContextType {
   toast: (options: { type?: ToastType; title?: string; message: string; duration?: number }) => void;
   success: (message: string, title?: string) => void;
   error: (message: string, title?: string) => void;
+  invalid: (fields: Record<string, string | { message?: string } | undefined>) => void;
   info: (message: string, title?: string) => void;
   warning: (message: string, title?: string) => void;
 }
@@ -67,6 +68,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     [toast]
   );
 
+  const invalid = useCallback((fields: Record<string, string | { message?: string } | undefined>) => {
+    const messages = Object.values(fields).map((field) => typeof field === "string" ? field : field?.message).filter(Boolean);
+    toast({ type: "error", title: "Kiểm tra thông tin", message: [...new Set(messages)].join("\n") || "Dữ liệu nhập không hợp lệ.", duration: 8000 });
+  }, [toast]);
+
   const info = useCallback(
     (message: string, title: string = "Thông báo") =>
       toast({ type: "info", title, message }),
@@ -80,11 +86,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <ToastContext.Provider value={{ toast, success, error, info, warning }}>
+    <ToastContext.Provider value={{ toast, success, error, invalid, info, warning }}>
       {children}
 
       {/* Toast Notification Container */}
-      <div className="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none max-w-sm w-full px-4">
+      <div aria-live="polite" aria-relevant="additions" className="fixed top-5 right-5 z-60 flex flex-col gap-3 pointer-events-none max-w-sm w-full px-4">
         {toasts.map((item) => {
           let toastClassName = "bg-white/95 border-blue-300 text-gray-800 ring-1 ring-blue-500/20";
           if (item.type === "success") {
@@ -131,7 +137,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     {item.title}
                   </h4>
                 )}
-                <p className="text-xs text-gray-600 leading-relaxed break-words">
+                <p className="text-xs text-gray-600 leading-relaxed break-words whitespace-pre-line">
                   {item.message}
                 </p>
               </div>

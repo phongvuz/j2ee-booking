@@ -21,7 +21,7 @@ public class BookingGuards {
 
     @Transactional
     public TripDetails acquire(long tripId, UUID token) {
-        Trip trip = trips.findByIdForUpdate(tripId).orElseThrow(() -> new ResourceNotFoundException("Trip", tripId));
+        Trip trip = trips.findByIdForUpdate(tripId).orElseThrow(() -> new ResourceNotFoundException("chuyến xe", tripId));
         int matched = db.sql("""
                 INSERT INTO booking_trip_guards(trip_id, token) VALUES (?, ?)
                 ON CONFLICT (trip_id) DO UPDATE SET token = excluded.token

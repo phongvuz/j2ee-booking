@@ -15,14 +15,16 @@ const core = "/api/v1/orders";
 
 export async function POST(request: Request) {
   try {
-    const { operation, ids = [], fields } = parse(requestSchema, await request.json().catch(() => null));
+    const { operation, ids = [], fields } = parse(requestSchema, await request.json().catch(() => null), "Dữ liệu thao tác không đúng định dạng.");
     const { token } = await apiSession(operation === "role" ? ["ADMIN"] : ["ADMIN", "STAFF"]);
     const [order, ticket, cancellation] = ids.map(String);
     const id = (value: string | undefined) => {
       if (!value || !numberId.test(value)) throw new ApiError("Mã bản ghi không hợp lệ.", 400);
       return value;
     };
-    const method = () => parse(paymentMethod, fields.method);
+    const method = () => parse(paymentMethod, fields.method, "Vui lòng chọn Tiền mặt hoặc Chuyển khoản.");
+    const customerName = () => parse(name, fields.customerName, "Tên hành khách phải có từ 1 đến 150 ký tự.");
+    const customerPhone = () => parse(phone, fields.customerPhone, "Số điện thoại phải bắt đầu bằng 0 hoặc +84, theo sau là 9 chữ số.");
     let service: Service = "booking";
     let path: string;
     let verb = "POST";
@@ -32,15 +34,17 @@ export async function POST(request: Request) {
         service = "auth";
         path = `/api/admin/users/${id(order)}/role`;
         verb = "PATCH";
-        data = { role: parse(z.enum(["CLIENT", "STAFF"]), fields.role) };
+        data = { role: parse(z.enum(["CLIENT", "STAFF"]), fields.role, "Vui lòng chọn quyền Khách hàng hoặc Nhân viên bán vé.") };
         break;
       case "counter-create":
         path = `${core}/counter`;
         data = {
           order: {
-            tripId: Number(id(fields.tripId)), customerName: parse(name, fields.customerName),
-            customerPhone: parse(phone, fields.customerPhone), customerEmail: fields.email ? parse(z.email(), fields.email) : undefined,
-            seats: parse(z.array(z.string().regex(/^[12][ABC][1-9][0-9]?$/)).min(1).max(5), fields.seats?.trim().toUpperCase().split(/[\s,]+/)),
+            tripId: Number(parse(z.string().regex(numberId), fields.tripId, "ID chuyến phải là số nguyên dương, tối đa 15 chữ số.")),
+            customerName: customerName(), customerPhone: customerPhone(),
+            customerEmail: fields.email ? parse(z.email().max(254), fields.email.trim(), "Email nhận vé không hợp lệ hoặc dài quá 254 ký tự.") : undefined,
+            seats: parse(z.array(z.string().regex(/^[12][ABC][1-9][0-9]?$/)).min(1).max(5), fields.seats?.trim().toUpperCase().split(/[\s,]+/),
+              "Nhập từ 1 đến 5 mã ghế đúng định dạng, ví dụ 1A1, 1B1."),
           },
           paymentMethod: fields.method ? method() : undefined,
         };
@@ -48,7 +52,7 @@ export async function POST(request: Request) {
       case "update-order":
         path = `${core}/${id(order)}`;
         verb = "PUT";
-        data = { customerName: parse(name, fields.customerName), customerPhone: parse(phone, fields.customerPhone) };
+        data = { customerName: customerName(), customerPhone: customerPhone() };
         break;
       case "counter-pay":
         path = `${core}/${id(order)}/counter-payments`;
@@ -74,8 +78,8 @@ export async function POST(request: Request) {
       case "refund-review":
         if (fields.confirmed !== "on") throw new ApiError("Cần xác nhận tiền đã hoàn.", 400);
         verb = "PUT";
-        path = `/api/v1/payments/review/${parse(z.string().regex(/^VNP-[1-9][0-9]{0,14}$/), order)}/refund`;
-        data = { reference: parse(z.string().trim().min(1).max(120), fields.reference), actuallyRefunded: true };
+        path = `/api/v1/payments/review/${parse(z.string().regex(/^VNP-[1-9][0-9]{0,14}$/), order, "Mã giao dịch VNPay không hợp lệ.")}/refund`;
+        data = { reference: parse(z.string().trim().min(1).max(120), fields.reference, "Mã chứng từ hoàn tiền phải có từ 1 đến 120 ký tự."), actuallyRefunded: true };
         break;
       default: throw new ApiError("Không tìm thấy thao tác.", 404);
     }
@@ -84,8 +88,8 @@ export async function POST(request: Request) {
   } catch (error) { return springError(error); }
 }
 
-function parse<T>(schema: z.ZodType<T>, value: unknown) {
+function parse<T>(schema: z.ZodType<T>, value: unknown, message: string) {
   const result = schema.safeParse(value);
-  if (!result.success) throw new ApiError("Kiểm tra lại các trường đã nhập.", 400);
+  if (!result.success) throw new ApiError(message, 400);
   return result.data;
 }

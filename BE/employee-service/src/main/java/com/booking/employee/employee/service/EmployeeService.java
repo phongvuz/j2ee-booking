@@ -12,6 +12,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
@@ -184,8 +185,15 @@ public class EmployeeService {
         } catch (DataIntegrityViolationException exception) {
             if (exception.getMostSpecificCause() instanceof SQLException sqlException
                     && "23505".equals(sqlException.getSQLState())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Mã nhân viên, email hoặc số điện thoại đã tồn tại.", exception);
+                String constraint = exception.getCause() instanceof ConstraintViolationException violation
+                        ? violation.getConstraintName() : null;
+                String message = switch (constraint) {
+                    case "employees_emp_code_key" -> "Mã nhân viên đã tồn tại.";
+                    case "employees_email_unique" -> "Email đã được dùng cho nhân viên khác.";
+                    case "employees_phone_key" -> "Số điện thoại đã được dùng cho nhân viên khác.";
+                    case null, default -> "Mã nhân viên, email hoặc số điện thoại đã tồn tại.";
+                };
+                throw new ResponseStatusException(HttpStatus.CONFLICT, message, exception);
             }
             throw exception;
         }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useToast } from "@/components/admin/Toast";
 import { FaSpinner } from "react-icons/fa";
 import { FiEdit, FiPlus, FiX } from "react-icons/fi";
 import { useEffect } from "react";
@@ -37,6 +38,7 @@ export function EmployeeModal({
   initialData,
   mode,
 }: EmployeeModalProps) {
+  const { info, invalid } = useToast();
   const {
     control,
     register,
@@ -140,7 +142,7 @@ export function EmployeeModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit(handleFormSubmit)} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit(handleFormSubmit, invalid)} noValidate className="p-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <EmployeeContactFields register={register} errors={errors} />
             <EmployeeWorkFields register={register} errors={errors} control={control} />
@@ -162,7 +164,10 @@ export function EmployeeModal({
             )}
           </div>
 
-          <p className="text-xs text-gray-500">Hồ sơ nhân viên dùng để quản lý nhân sự. Tài khoản quản trị được tạo tại mục Tài khoản.</p>
+          <button type="button" className="text-xs font-semibold text-brand-primary hover:underline"
+            onClick={() => info("Hồ sơ nhân viên dùng để quản lý nhân sự. Quyền đăng nhập được quản lý riêng ở mục Tài khoản.", "Hồ sơ nhân viên")}>
+            Hướng dẫn về tài khoản
+          </button>
 
           {/* Modal Actions Footer */}
           <div className="pt-4 border-t border-gray-200 flex items-center justify-end gap-3">

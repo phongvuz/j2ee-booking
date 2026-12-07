@@ -79,6 +79,13 @@ public class TripController {
         return tripService.search(departure, destination, departureDate, busId, page, size, keyword);
     }
 
+    @GetMapping("/assignments")
+    public PageResponse<TripService.AssignedTrip> assignments(@RequestParam @Positive long driverId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return tripService.assignments(driverId, page, size);
+    }
+
     @GetMapping("/locations")
     public List<String> locations() { return tripService.locations(); }
 

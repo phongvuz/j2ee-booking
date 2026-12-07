@@ -9,10 +9,10 @@ import com.nhom.booking.order.dto.OrderUpdateRequest;
 import com.nhom.booking.payment.dto.RefundConfirmationRequest;
 import com.nhom.booking.order.service.OrderService;
 import com.nhom.booking.order.service.BookingLookupLimit;
-import com.nhom.booking.order.service.BookingPhone;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -56,22 +56,21 @@ public class OrderController {
         return orderService.getOrders(null, page, size, customerId(session));
     }
 
-    // Công khai: tra cứu bằng PNR + SĐT
     @GetMapping("/search")
     public ResponseEntity<?> lookup(@RequestParam(defaultValue = "") String pnr,
-                                    @RequestParam(defaultValue = "") String phone,
-                                    HttpServletRequest request) {
-        String normalizedPhone = BookingPhone.normalize(phone);
-        if (normalizedPhone != null && !pnr.isBlank() && pnr.trim().length() <= 30) {
-            int retryAfter = lookupLimit.retryAfter(normalizedPhone, request.getRemoteAddr());
-            if (retryAfter > 0) {
-                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                        .header(HttpHeaders.RETRY_AFTER, Integer.toString(retryAfter))
-                        .body(Map.of("status", 429, "error", "Too Many Requests",
-                                "message", "Bạn tra cứu quá nhiều lần. Vui lòng thử lại sau."));
-            }
+                                    HttpServletRequest request, JwtAuthenticationToken session) {
+        String code = pnr.trim();
+        if (code.isBlank() || code.length() > 30) {
+            throw new IllegalArgumentException("Nhập mã đặt chỗ hợp lệ.");
         }
-        return ResponseEntity.ok(orderService.lookup(pnr.trim(), normalizedPhone));
+        int retryAfter = lookupLimit.retryAfterLookup(code, request.getRemoteAddr());
+        if (retryAfter > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Integer.toString(retryAfter))
+                    .body(Map.of("status", 429, "error", "Too Many Requests",
+                            "message", "Bạn tra cứu quá nhiều lần. Vui lòng thử lại sau."));
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orderService.lookup(code, customerId(session)));
     }
 
     @GetMapping("/{id}")

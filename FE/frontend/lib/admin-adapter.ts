@@ -4,9 +4,10 @@ import { spring } from "@/lib/spring";
 import { ApiError, buildQuery } from "@/lib/api-client";
 import { formatVietnamDateTime, getDepartureDayRange, parseVietnamDateTime } from "@/lib/trip-search";
 import type { TripStats } from "@/types/trip";
+import type { EmployeeAssignedTrip } from "@/types/employee";
 import { z } from "zod";
 
-type SpringBus = { id: number; busCode: string; plateNumber: string; type: string; seatCount: number; status: string };
+type SpringBus = { id: number; busCode: string; plateNumber: string; type: string; seatCount: number; status: string; createdAt?: string | null };
 type SpringEmployee = { id: number; msnv: string; name: string; role: string; status: string };
 type SpringTrip = {
   id: number; tripCode: string; bus: SpringBus; departure: string; destination: string;
@@ -22,7 +23,7 @@ const statusCode = (labels: Record<string, string>, value: unknown) =>
 const key = (prefix: string) => `${prefix}-${randomUUID().replaceAll("-", "").slice(0, 14).toUpperCase()}`;
 const validId = (id: string | undefined) => id && /^[1-9][0-9]{0,17}$/.test(id);
 const busCard = (bus: SpringBus) => ({ id: String(bus.id), plate: bus.plateNumber, type: bus.type,
-  capacity: bus.seatCount, status: label(busStatus, bus.status) });
+  capacity: bus.seatCount, status: label(busStatus, bus.status), createdAt: bus.createdAt ?? null });
 const employeeCard = (employee: SpringEmployee) => ({ ...employee, id: String(employee.id), status: label(employeeStatus, employee.status) });
 const payload = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
 
@@ -53,8 +54,22 @@ const tripInput = z.object({
   status: z.enum(["DRAFT", "OPEN", "DEPARTED", "COMPLETED", "CANCELLING", "CANCELLED"]),
 });
 
+const fieldErrors: Record<string, string> = {
+  plate: "Biển số xe phải có từ 1 đến 20 ký tự.", type: "Loại xe phải có từ 1 đến 100 ký tự.",
+  capacity: "Số ghế phải là số nguyên từ 1 đến 60.", status: "Trạng thái không hợp lệ.",
+  name: "Họ tên nhân viên phải có từ 1 đến 150 ký tự.", phone: "Số điện thoại nhân viên phải có từ 1 đến 20 ký tự.",
+  role: "Chức vụ phải có từ 1 đến 50 ký tự.", email: "Email không quá 254 ký tự.",
+  department: "Phòng ban không quá 100 ký tự.", identityCard: "Số CCCD/CMND không quá 40 ký tự.",
+  address: "Địa chỉ không quá 300 ký tự.", startDate: "Ngày bắt đầu làm việc không hợp lệ.",
+  from: "Điểm khởi hành phải có từ 1 đến 100 ký tự.", to: "Điểm đến phải có từ 1 đến 100 ký tự.",
+  busId: "Vui lòng chọn xe hợp lệ cho chuyến.", driverId: "Mã tài xế không hợp lệ.",
+  endsAt: "Giờ kết thúc không hợp lệ.", price: "Giá vé phải là số nguyên dương, tối đa 10.000.000 đồng.",
+};
+
 async function read<T>(request: Request, schema: z.ZodType<T>) {
-  const input = schema.safeParse(await request.json().catch(() => null));
+  const input = schema.safeParse(await request.json().catch(() => null), {
+    error: (issue) => fieldErrors[String(issue.path?.[0])] ?? "Dữ liệu gửi lên không đúng định dạng.",
+  });
   if (!input.success) throw new ApiError(input.error.issues[0]?.message || "Dữ liệu không hợp lệ.", 400);
   return input.data;
 }
@@ -99,6 +114,13 @@ export async function manageBuses(request: Request, query: URLSearchParams, path
 export async function manageEmployees(request: Request, query: URLSearchParams, path: string[], token: string) {
   const [id, operation] = path;
   const { method } = request;
+  if (method === "GET" && operation === "trips") {
+    if (!validId(id)) throw new ApiError("Mã nhân viên không hợp lệ.", 400);
+    const page = await spring<SpringPage<EmployeeAssignedTrip>>("trip", `/api/trips/assignments?${buildQuery({
+      driverId: id, ...paging(query),
+    })}`, {}, token);
+    return { data: page.content, pagination: pagination(page) };
+  }
   if (method === "GET" && !id) {
     const [page, stats] = await Promise.all([
       spring<SpringPage<SpringEmployee>>("employee", `/employees/search?${buildQuery({ ...paging(query), role: query.get("role"),
@@ -171,7 +193,8 @@ export async function manageTrips(request: Request, query: URLSearchParams, path
     const item = await read(request, tripInput);
     const time = parseVietnamDateTime(item.time);
     const endsAt = item.endsAt ? parseVietnamDateTime(item.endsAt) : null;
-    if (Number.isNaN(time.getTime()) || endsAt && Number.isNaN(endsAt.getTime())) throw new ApiError("Ngày giờ không hợp lệ.", 400);
+    if (Number.isNaN(time.getTime())) throw new ApiError("Giờ xuất bến không hợp lệ.", 400);
+    if (endsAt && Number.isNaN(endsAt.getTime())) throw new ApiError("Giờ kết thúc không hợp lệ.", 400);
     const [departureDate, departureTime] = formatVietnamDateTime(time, "second").split("T");
     const departureFraction = item.time.match(/\.\d+/)?.[0] ?? "";
     const existing = id && await spring<SpringTrip>("trip", `/api/trips/${id}`, {}, token);

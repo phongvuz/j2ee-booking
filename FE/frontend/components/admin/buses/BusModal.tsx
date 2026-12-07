@@ -1,5 +1,6 @@
 "use client";
 
+import { useToast } from "@/components/admin/Toast";
 import { FiX } from "react-icons/fi";
 import type { z } from "zod";
 
@@ -27,6 +28,7 @@ export function BusModal({
   initialData,
   mode,
 }: BusModalProps) {
+  const { invalid } = useToast();
   const {
     register,
     handleSubmit,
@@ -119,7 +121,7 @@ export function BusModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit(handleFormSubmit)} className="p-6 overflow-y-auto space-y-4 flex-1">
+        <form onSubmit={handleSubmit(handleFormSubmit, invalid)} noValidate className="p-6 overflow-y-auto space-y-4 flex-1">
           {/* Biển số & Loại xe */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

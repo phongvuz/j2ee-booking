@@ -12,7 +12,7 @@ export interface Bus {
   driverPhone?: string;
   lastMaintenance?: string;
   notes?: string;
-  createdAt: string;
+  createdAt: string | null;
 }
 
 export interface BusQueryParams {

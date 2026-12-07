@@ -34,10 +34,10 @@ public class BusServiceImpl implements BusService {
     @Transactional
     public BusResponse create(BusRequest request) {
         if (busRepository.existsByBusCode(request.busCode())) {
-            throw new BusinessConflictException("Bus code already exists.");
+            throw new BusinessConflictException("Mã xe đã tồn tại.");
         }
         if (busRepository.existsByPlateNumber(request.plateNumber())) {
-            throw new BusinessConflictException("Plate number already exists.");
+            throw new BusinessConflictException("Biển số xe đã tồn tại.");
         }
         return busMapper.toResponse(busRepository.saveAndFlush(busMapper.toEntity(request)));
     }
@@ -45,7 +45,7 @@ public class BusServiceImpl implements BusService {
     @Override
     public BusResponse getById(Long id) {
         return busMapper.toResponse(busRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Bus", id)));
+                .orElseThrow(() -> new ResourceNotFoundException("xe", id)));
     }
 
     @Override
@@ -59,13 +59,13 @@ public class BusServiceImpl implements BusService {
     public BusResponse update(Long id, BusRequest request) {
         Bus bus = findForUpdate(id);
         if (busRepository.existsByBusCodeAndIdNot(request.busCode(), id)) {
-            throw new BusinessConflictException("Bus code already exists.");
+            throw new BusinessConflictException("Mã xe đã tồn tại.");
         }
         if (busRepository.existsByPlateNumberAndIdNot(request.plateNumber(), id)) {
-            throw new BusinessConflictException("Plate number already exists.");
+            throw new BusinessConflictException("Biển số xe đã tồn tại.");
         }
         if (bus.getSeatCount() != request.seatCount() && tripRepository.existsByBusId(id)) {
-            throw new BusinessConflictException("Cannot change seat count while trips reference this bus.");
+            throw new BusinessConflictException("Không thể đổi số ghế vì xe đã được phân công cho chuyến.");
         }
         checkStatus(id, request.status());
         busMapper.updateEntity(request, bus);
@@ -77,7 +77,7 @@ public class BusServiceImpl implements BusService {
     public void delete(Long id) {
         Bus bus = findForUpdate(id);
         if (tripRepository.existsByBusId(id)) {
-            throw new BusinessConflictException("Cannot delete a bus that is assigned to trips.");
+            throw new BusinessConflictException("Không thể xóa xe đã được phân công cho chuyến.");
         }
         busRepository.delete(bus);
         busRepository.flush();
@@ -107,6 +107,6 @@ public class BusServiceImpl implements BusService {
 
     private Bus findForUpdate(Long id) {
         return busRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Bus", id));
+                .orElseThrow(() -> new ResourceNotFoundException("xe", id));
     }
 }

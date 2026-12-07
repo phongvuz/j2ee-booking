@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, buildQuery } from "@/lib/api-client";
 import { orderCard, type SpringOrder } from "@/lib/booking-api";
-import { currentSession, refreshCookie } from "@/lib/session";
+import { currentSession, refreshCookie, rotateSession, setSession, type Tokens } from "@/lib/session";
 import { spring, springError } from "@/lib/spring";
 
 const input = z.object({
@@ -11,34 +11,57 @@ const input = z.object({
   fullName: z.string().trim().min(1).max(150),
   phone: z.string().trim().regex(/^(0|\+84)[0-9]{9}$/),
   email: z.email().max(254),
+  asGuest: z.boolean().optional(),
 });
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = request.nextUrl;
     const pnr = searchParams.get("pnr")?.trim();
-    const phone = searchParams.get("phone")?.trim();
-    if (!pnr || pnr.length > 30 || !phone || phone.length > 12) throw new ApiError("Nhập mã đặt chỗ và số điện thoại.", 400);
-    const order = await spring<SpringOrder>("booking", `/api/v1/orders/search?${buildQuery({ pnr, phone })}`);
-    return Response.json({ success: true, data: [orderCard(order)] }, { headers: { "Cache-Control": "no-store" } });
+    if (!pnr || pnr.length > 30) throw new ApiError("Nhập mã đặt chỗ hợp lệ.", 400);
+    const session = await currentSession();
+    const order = await spring<{ pnrCode: string; status: SpringOrder["status"]; details: SpringOrder | null }>(
+      "booking", `/api/v1/orders/search?${buildQuery({ pnr })}`, {}, session?.token,
+    );
+    const result = order.details ? orderCard(order.details) : {
+      pnr: order.pnrCode, status: order.status === "PAID" ? "CONFIRMED" : order.status,
+    };
+    return Response.json({ success: true, data: [result] }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return springError(error); }
 }
 
 export async function POST(request: NextRequest) {
+  let renewed: Tokens | undefined;
   try {
     const fields = input.safeParse(await request.json().catch(() => null));
     if (!fields.success) throw new ApiError("Kiểm tra ghế và thông tin hành khách.", 400);
-    const { tripId, seats, fullName, phone, email } = fields.data;
+    const { tripId, seats, fullName, phone, email, asGuest } = fields.data;
     const holdOwnerToken = request.cookies.get(`nomad_hold_${tripId}`)?.value;
     if (!holdOwnerToken) throw new ApiError("Vui lòng chọn ghế trước khi đặt.", 409);
     const session = await currentSession();
-    if (!session && request.cookies.has(refreshCookie)) throw new ApiError("Phiên đăng nhập hết hạn. Vui lòng tải lại trang hoặc đăng nhập lại.", 401);
-    if (session && session.user.role !== "CLIENT") throw new ApiError("Dùng màn hình bán vé tại quầy cho tài khoản vận hành.", 403);
+    const refreshToken = request.cookies.get(refreshCookie)?.value;
+    if (!session && refreshToken && !asGuest) {
+      try {
+        renewed = await rotateSession(refreshToken);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
+        return NextResponse.json({ success: false,
+          message: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại hoặc tiếp tục với tư cách khách.",
+          errors: ["BOOKING_SESSION_EXPIRED"],
+        }, { status: 401, headers: { "Cache-Control": "no-store" } });
+      }
+    }
+    const user = renewed?.user ?? session?.user;
+    if (user && user.role !== "CLIENT") throw new ApiError("Dùng màn hình bán vé tại quầy cho tài khoản vận hành.", 403);
     const order = await spring<SpringOrder>("booking", "/api/v1/orders", {
       method: "POST", body: JSON.stringify({ tripId, seats, holdOwnerToken, requireHold: true,
         customerName: fullName, customerPhone: phone, customerEmail: email }),
-    }, session?.token);
-    return NextResponse.json({ success: true, data: { pnr: order.pnrCode, totalPrice: order.totalPrice, expiresAt: order.expiresAt } },
+    }, asGuest ? undefined : (renewed?.accessToken ?? session?.token));
+    const response = NextResponse.json({ success: true, data: { pnr: order.pnrCode, totalPrice: order.totalPrice, expiresAt: order.expiresAt } },
       { status: 201, headers: { "Cache-Control": "no-store" } });
-  } catch (error) { return springError(error); }
+    return renewed ? setSession(response, renewed) : response;
+  } catch (error) {
+    const response = springError(error);
+    return renewed ? setSession(new NextResponse(response.body, response), renewed) : response;
+  }
 }

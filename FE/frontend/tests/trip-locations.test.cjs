@@ -17,16 +17,22 @@ test("location options deduplicate supplied labels without canonicalizing", () =
 });
 
 test("create and edit forms use native selects and retain legacy routes absent from fetched options", () => {
-  const { TripModal } = load("components/admin/trips/TripModal.tsx");
+  const cache = new Map();
+  const { TripModal } = load("components/admin/trips/TripModal.tsx", {}, cache);
+  const { ToastProvider } = load("components/admin/Toast.tsx", {}, cache);
+  const renderForm = (props) => renderToStaticMarkup(createElement(ToastProvider, null, createElement(TripModal, props)));
   const base = { isOpen: true, onClose: () => {}, onSubmit: async () => ({ success: true }), locations: ["Huế"] };
-  const createHtml = renderToStaticMarkup(createElement(TripModal, { ...base, mode: "create" }));
+  const createHtml = renderForm({ ...base, mode: "create" });
   assert.match(createHtml, /<select id="trip-from" name="from"/);
   assert.match(createHtml, /<select id="trip-to" name="to"/);
-  const editHtml = renderToStaticMarkup(createElement(TripModal, {
+  const editHtml = renderForm({
     ...base, mode: "edit", initialData: {
       id: 42, from: "Bến xe Miền Đông cũ", to: "Bến xe Miền Tây cũ", time: "2099-12-02T00:00:37Z", price: 100000, totalSeats: 34,
     },
-  }));
+  });
+  for (const html of [createHtml, editHtml]) {
+    assert.doesNotMatch(html, /Mở bán cần xe đang hoạt động|Chọn đủ giờ xuất bến và kết thúc|Sơ đồ ghế và sức chứa lấy từ xe được chọn/);
+  }
   const fromSelect = editHtml.match(/<select id="trip-from"[\s\S]*?<\/select>/)[0];
   const toSelect = editHtml.match(/<select id="trip-to"[\s\S]*?<\/select>/)[0];
   assert.ok(fromSelect.includes('<option value="Bến xe Miền Đông cũ" selected="">'));

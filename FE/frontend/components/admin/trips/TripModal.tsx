@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { FiX } from "react-icons/fi";
+import { useToast } from "@/components/admin/Toast";
 import { formatDepartureDate, formatVietnamDateTime } from "@/lib/trip-search";
 import { tripSchema } from "@/lib/validations/trip";
 import type { TripFormValues } from "@/lib/validations/trip";
@@ -37,8 +38,8 @@ export function TripModal({
   mode,
   locations = [],
 }: TripModalProps) {
+  const { info, warning, invalid, error: toastError } = useToast();
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [defaultValues] = useState(() => {
@@ -109,7 +110,7 @@ export function TripModal({
     event.preventDefault();
     if (isSubmitting) return;
     if ((status === "OPEN" || status === "DEPARTED") && (dispatch.loading || dispatch.error)) {
-      setSubmitError("Chờ kiểm tra lịch tài xế hoặc tải lại danh sách trước khi lưu.");
+      warning("Chờ kiểm tra lịch tài xế hoặc tải lại danh sách trước khi lưu.", "Lịch tài xế");
       return;
     }
 
@@ -126,7 +127,6 @@ export function TripModal({
     });
 
     setErrors({});
-    setSubmitError("");
 
     if (!result.success) {
       const fieldErrors: Record<string, string> = {};
@@ -137,6 +137,7 @@ export function TripModal({
         }
       }
       setErrors(fieldErrors);
+      invalid(fieldErrors);
       return;
     }
 
@@ -149,15 +150,16 @@ export function TripModal({
     }
 
     setIsSubmitting(true);
+    const failureTitle = mode === "create" ? "Không thể tạo chuyến xe" : "Không thể cập nhật chuyến xe";
     try {
       const response = await onSubmit(data);
       if (response.success) {
         onClose();
       } else {
-        setSubmitError(response.message || "Không thể lưu chuyến xe. Vui lòng thử lại.");
+        toastError(response.message || "Vui lòng thử lại.", failureTitle);
       }
     } catch {
-      setSubmitError("Không thể lưu chuyến xe. Vui lòng thử lại.");
+      toastError("Vui lòng thử lại.", failureTitle);
     } finally {
       setIsSubmitting(false);
     }
@@ -202,24 +204,32 @@ export function TripModal({
         <form onSubmit={handleFormSubmit} noValidate className="p-6 overflow-y-auto space-y-4 flex-1">
           <div>
             <label htmlFor="trip-status" className="block text-xs font-semibold">Trạng thái chuyến</label>
-            <select id="trip-status" name="status" value={status} onChange={(event) => setStatus(event.target.value)} disabled={isSubmitting} className="mt-1 w-full rounded border border-gray-300 p-2 text-xs">
+            <select id="trip-status" name="status" value={status} onChange={(event) => {
+              const nextStatus = event.target.value;
+              setStatus(nextStatus);
+              if (nextStatus === "OPEN") info("Mở bán cần xe đang hoạt động, tài xế đang làm việc và khoảng giờ không trùng lịch.", "Điều kiện mở bán");
+            }} disabled={isSubmitting} className="mt-1 w-full rounded border border-gray-300 p-2 text-xs">
               {statusOptions.map((status) => <option key={status} value={status}>{tripStatusLabels[status]}</option>)}
             </select>
-            <p className="mt-1 text-xs text-gray-500">Mở bán cần xe đang hoạt động, tài xế đang làm việc và khoảng giờ không trùng lịch.</p>
             {status === "CANCELLING" && <p className="text-xs text-amber-800">Ngừng bán và nhả ghế đang giữ. Xử lý vé và hoàn tiền trong Quản lý Đơn hàng trước khi chốt hủy.</p>}
             {errors.status && <p className="text-xs text-rose-600">{errors.status}</p>}
           </div>
           {dispatch.error && <p role="alert" className="text-xs text-rose-600">{dispatch.error} <button type="button" onClick={dispatch.refresh} className="underline">Tải lại</button></p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold">Tài xế
-              <select value={driverId} disabled={isSubmitting || dispatch.loading || Boolean(dispatch.error) || ["DEPARTED", "COMPLETED", "CANCELLING", "CANCELLED"].includes(initialData?.status ?? "")} onChange={(event) => setDriverId(event.target.value)} className="mt-1 w-full rounded border border-gray-300 p-2">
+              <select value={driverId} aria-busy={dispatch.loading} disabled={isSubmitting || dispatch.loading || Boolean(dispatch.error) || ["DEPARTED", "COMPLETED", "CANCELLING", "CANCELLED"].includes(initialData?.status ?? "")} onChange={(event) => {
+                const nextDriverId = event.target.value;
+                setDriverId(nextDriverId);
+                if (nextDriverId && (!queryTime || !queryEndsAt)) {
+                  info("Chọn đủ giờ xuất bến và kết thúc để kiểm tra lịch. Hệ thống kiểm tra lại phân công khi lưu.", "Lịch tài xế");
+                }
+              }} className="mt-1 w-full rounded border border-gray-300 p-2">
                 <option value="">Chưa phân công</option>
                 {driverId && !dispatch.data.drivers.some((driver) => driver.id === driverId) && <option value={driverId} disabled>{driverId} · {initialData?.driverName || "Tài xế hiện tại"}</option>}
                 {dispatch.data.drivers.map((driver) => <option key={driver.id} value={driver.id} disabled={!driver.available}>{driver.id} · {driver.name} · {dispatch.loading || dispatch.error ? "Chưa kiểm tra lịch" : driver.reason}</option>)}
               </select>
             </label>
           </div>
-          <p aria-live="polite" className="text-xs text-gray-500">{dispatch.loading ? "Đang kiểm tra lịch tài xế..." : "Chọn đủ giờ xuất bến và kết thúc để kiểm tra lịch. Hệ thống kiểm tra lại phân công khi lưu."}</p>
 
           <div>
             <label htmlFor="trip-ends-at" className="block text-xs font-semibold">Giờ kết thúc dự kiến</label>
@@ -298,9 +308,12 @@ export function TripModal({
               id="trip-bus"
               name="busId"
               value={busId}
-              onChange={(event) => setBusId(event.target.value)}
+              onChange={(event) => {
+                const nextBusId = event.target.value;
+                setBusId(nextBusId);
+                if (nextBusId) info("Sơ đồ ghế và sức chứa lấy từ xe được chọn.", "Xe phục vụ chuyến");
+              }}
               disabled={isSubmitting || loadingBuses || Boolean(busError)}
-              aria-describedby="trip-bus-help"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary disabled:bg-gray-50"
             >
               <option value="">{loadingBuses ? "Đang tải danh sách xe..." : "Chọn xe cho chuyến"}</option>
@@ -310,7 +323,6 @@ export function TripModal({
                 </option>
               ))}
             </select>
-            <p id="trip-bus-help" className="mt-1 text-[11px] text-gray-500">Sơ đồ ghế và sức chứa lấy từ xe được chọn.</p>
             {errors.busId && <p className="mt-1 text-[11px] text-rose-500">{errors.busId}</p>}
             {busError && (
               <div role="alert" className="mt-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700">
@@ -356,8 +368,6 @@ export function TripModal({
               >{selectedBus ? `${selectedBus.capacity} chỗ` : "Chọn xe để xem sức chứa"}</output>
             </div>
           </div>
-
-          {submitError && <p role="alert" className="text-xs text-rose-600">{submitError}</p>}
 
           <div className="pt-4 border-t border-gray-200 flex items-center justify-end gap-3">
             <button

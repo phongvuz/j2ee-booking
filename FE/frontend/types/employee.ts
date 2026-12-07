@@ -1,4 +1,5 @@
 import type { PaginationMeta } from "./common";
+import type { TripStatus } from "@/lib/trip-status";
 
 export interface Employee {
   id: string;
@@ -38,6 +39,18 @@ export interface EmployeeDetailResponse {
   success: boolean;
   data: Employee;
   message?: string;
+}
+
+export interface EmployeeAssignedTrip {
+  id: number;
+  tripCode: string;
+  departure: string;
+  destination: string;
+  departureDate: string;
+  departureTime: string;
+  endsAt: string | null;
+  busPlate: string;
+  status: TripStatus;
 }
 
 export interface EmployeeStats {

@@ -27,7 +27,7 @@ public class InternalTripController {
     @GetMapping("/trips/{id}")
     @Transactional(readOnly = true)
     public TripDetails details(@PathVariable long id) {
-        return trips.findById(id).map(TripDetails::from).orElseThrow(() -> new ResourceNotFoundException("Trip", id));
+        return trips.findById(id).map(TripDetails::from).orElseThrow(() -> new ResourceNotFoundException("chuyến xe", id));
     }
 
     public record BookableRequest(List<Long> ids, Instant now) {}

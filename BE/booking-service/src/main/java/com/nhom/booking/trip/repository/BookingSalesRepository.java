@@ -56,7 +56,7 @@ public class BookingSalesRepository {
             boolean alreadyConfirmed = db.sql("""
                     SELECT EXISTS(SELECT 1 FROM orders WHERE id = ? AND trip_id = ? AND refund_reference = ?)
                     """).params(orderId, tripId, reference).query(Boolean.class).single();
-            if (!alreadyConfirmed) throw new InvalidStateException("No matching outstanding refund for this order.");
+            if (!alreadyConfirmed) throw new InvalidStateException("Đơn này không có khoản chờ hoàn tiền khớp với yêu cầu.");
         }
     }
 
