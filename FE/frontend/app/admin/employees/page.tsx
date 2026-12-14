@@ -184,7 +184,7 @@ function AdminEmployeesContent() {
 
         {/* Pagination Toolbar */}
         <EmployeePagination
-          unit="nhân viên"
+          itemLabel="nhân viên"
           pagination={pagination}
           onPageChange={setPage}
           onLimitChange={setLimit}

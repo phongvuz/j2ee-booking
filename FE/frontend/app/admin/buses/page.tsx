@@ -191,7 +191,7 @@ export default function AdminBusesPage() {
 
         {/* Pagination */}
         <EmployeePagination
-          unit="xe"
+          itemLabel="xe"
           pagination={pagination}
           onPageChange={setPage}
           onLimitChange={setLimit}

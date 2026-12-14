@@ -4,6 +4,14 @@ const { Children, createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { load } = require("./load-ts.cjs");
 
+function findControl(element, predicate) {
+  if (predicate(element)) return element;
+  for (const child of Children.toArray(element?.props?.children)) {
+    const match = findControl(child, predicate);
+    if (match) return match;
+  }
+}
+
 test("management pages render rows and preserve their operations and filtered pagination", async () => {
   const cases = [
     ["orders", { status: "PENDING" }, { id: 1, pnrCode: "PNR-TEST", customerName: "Khách thử", departure: "SGN",
@@ -47,15 +55,24 @@ test("changing the page size returns to page one and keeps the active filters", 
     pagination: { page: 4, limit: 10, total: 82, totalPages: 9 },
     route: { pathname: "/admin/payments", filters: { status: "REFUNDED" } },
   });
-  function findSelect(element) {
-    if (element?.type === "select") return element;
-    for (const child of Children.toArray(element?.props?.children)) {
-      const select = findSelect(child);
-      if (select) return select;
-    }
-  }
-  findSelect(pagination).props.onChange({ target: { value: "50" } });
+  findControl(pagination, el => el?.type === "select").props.onChange({ target: { value: "50" } });
   assert.equal(destination, "/admin/payments?status=REFUNDED&page=1&limit=50");
+});
+
+test("client pagination navigates back after the last page disappears and resets on resize", () => {
+  const { EmployeePagination } = load("components/admin/employees/EmployeePagination.tsx", {
+    "next/navigation": { useRouter: () => ({}) },
+  });
+  const calls = [];
+  const view = EmployeePagination({
+    pagination: { page: 3, limit: 10, total: 20, totalPages: 2 }, itemLabel: "nhân viên",
+    onPageChange: page => calls.push(["page", page]), onLimitChange: limit => calls.push(["limit", limit]),
+  });
+  assert.match(renderToStaticMarkup(view), /20<\/span> nhân viên/);
+  assert.equal(findControl(view, el => el?.props?.title === "Trang tiếp").props.disabled, true);
+  findControl(view, el => el?.props?.title === "Trang trước").props.onClick();
+  findControl(view, el => el?.type === "select").props.onChange({ target: { value: "20" } });
+  assert.deepEqual(calls, [["page", 2], ["page", 1], ["limit", 20]]);
 });
 
 test("active bus details show the stored creation time and label missing legacy timestamps", () => {
