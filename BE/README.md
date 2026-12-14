@@ -106,9 +106,14 @@ Java chia theo nghiệp vụ trong từng ứng dụng. Mỗi nghiệp vụ có 
 `controller`, `dto`, `entity`, `mapper`, `repository`, `service` khi có mã tương ứng.
 `common` chứa DTO/lỗi dùng chung và `config` chứa cấu hình ứng dụng.
 
+- AuthService gồm `account` cho đăng nhập, token, quản trị và tra cứu tài khoản.
+  `account/google` xử lý callback OAuth, `common/exception` xử lý lỗi HTTP.
 - TripService gồm `trip`, `bus`.
 - Booking gồm `order`, `payment`, `trip`.
 - Employee gồm `employee`, `dashboard`.
+
+EurekaServer chạy registry. `internal-http` là thư viện HTTP dùng chung được biên dịch vào
+các service. Hai thành phần hạ tầng này có cấu trúc riêng theo nhiệm vụ.
 
 SQL của database dùng chung cũ được lưu ở `db/legacy/migration` để tra cứu và kiểm thử.
 Schema mới khởi tạo vào bốn volume mới. [Quy trình chuyển dữ liệu](db/README.md).

@@ -2,6 +2,7 @@ import type { PaginationMeta } from "./common";
 
 export interface Bus {
   id: string;
+  busCode: string;
   plate: string;
   type: string;
   capacity: number;

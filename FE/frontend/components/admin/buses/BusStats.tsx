@@ -4,17 +4,16 @@ import { BusStats as BusStatsType } from "@/types";
 
 interface BusStatsProps {
   stats: BusStatsType;
-  total: number;
 }
 
-export function BusStats({ stats, total }: BusStatsProps) {
+export function BusStats({ stats }: BusStatsProps) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
       <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
           Tổng số xe
         </p>
-        <p className="text-2xl font-bold text-gray-900">{total}</p>
+        <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
         <p className="text-[11px] text-gray-400 mt-1">Đội xe công ty</p>
       </div>
 

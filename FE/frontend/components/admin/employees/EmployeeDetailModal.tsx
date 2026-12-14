@@ -112,7 +112,7 @@ export function EmployeeDetailModal({
               <div className="flex items-center gap-2">
                 <h3 id="employee-detail-title" className="text-xl font-bold">{employee.name}</h3>
                 <span className="text-xs bg-brand-primary px-2 py-0.5 rounded font-mono font-medium">
-                  {employee.id}
+                  {employee.msnv}
                 </span>
               </div>
               <p className="text-sm text-slate-300">

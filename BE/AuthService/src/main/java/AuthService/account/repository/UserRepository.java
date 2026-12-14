@@ -1,5 +1,6 @@
-package AuthService.user;
+package AuthService.account.repository;
 
+import AuthService.account.entity.User;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;

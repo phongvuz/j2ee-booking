@@ -10,6 +10,7 @@ import { tablePageSizes } from "@/lib/query-params";
 
 type EmployeePaginationProps = {
   pagination: PaginationMeta;
+
   itemLabel?: string;
 } & (
   | { onPageChange: (page: number) => void; onLimitChange: (limit: number) => void; route?: never }
@@ -22,6 +23,16 @@ export function EmployeePagination({
   pagination,
   itemLabel = "nhân viên",
   route,
+=======
+  unit: string;
+  onPageChange: (page: number) => void;
+  onLimitChange: (limit: number) => void;
+}
+
+export function EmployeePagination({
+  pagination,
+  unit,
+
   onPageChange,
   onLimitChange,
 }: EmployeePaginationProps) {
@@ -72,17 +83,27 @@ export function EmployeePagination({
         <span>
           Hiển thị <span className="font-semibold text-gray-900">{start}</span> -{" "}
           <span className="font-semibold text-gray-900">{end}</span> trên{" "}
+<<<<<<< HEAD
           <span className="font-semibold text-gray-900">{total}</span> {itemLabel}
+=======
+          <span className="font-semibold text-gray-900">{total}</span> {unit}
+>>>>>>> van
         </span>
 
         <label className="flex items-center gap-1.5 pl-3 border-l border-gray-200">
           <span className="text-xs text-gray-500">Mỗi trang:</span>
           <select
             value={limit}
+<<<<<<< HEAD
             onChange={(event) => {
               const size = Number(event.target.value);
               if (route) router.push(pageHref(1, size));
               else onLimitChange?.(size);
+=======
+            onChange={(e) => {
+              onPageChange(1);
+              onLimitChange(Number(e.target.value));
+>>>>>>> van
             }}
             className="border border-gray-300 rounded px-2 py-1 text-xs text-gray-700 bg-white focus:outline-none focus:border-brand-primary cursor-pointer"
           >

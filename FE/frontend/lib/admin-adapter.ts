@@ -22,8 +22,9 @@ const statusCode = (labels: Record<string, string>, value: unknown) =>
   Object.keys(labels).find((key) => labels[key] === value) ?? value;
 const key = (prefix: string) => `${prefix}-${randomUUID().replaceAll("-", "").slice(0, 14).toUpperCase()}`;
 const validId = (id: string | undefined) => id && /^[1-9][0-9]{0,17}$/.test(id);
-const busCard = (bus: SpringBus) => ({ id: String(bus.id), plate: bus.plateNumber, type: bus.type,
-  capacity: bus.seatCount, status: label(busStatus, bus.status), createdAt: bus.createdAt ?? null });
+
+const busCard = (bus: SpringBus) => ({ id: String(bus.id), busCode: bus.busCode, plate: bus.plateNumber, type: bus.type,
+  capacity: bus.seatCount, status: label(busStatus, bus.status) });
 const employeeCard = (employee: SpringEmployee) => ({ ...employee, id: String(employee.id), status: label(employeeStatus, employee.status) });
 const payload = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
 
@@ -220,6 +221,6 @@ export async function dispatchOptions(query: URLSearchParams, token: string) {
       .map((employee) => ({ id: String(employee.id), name: employee.name, status: "WORKING", available: true })) };
   }
   const drivers = await spring<{ driverId: number; name: string; available: boolean; reason: string | null }[]>("trip",
-    `/api/trips/drivers?${buildQuery({ startsAt: start.toISOString(), endsAt: end.toISOString(), excludeTripId: query.get("excludeTripId") })}`, {}, token);
+    `/api/trips/drivers?${buildQuery({ startsAt: start.toISOString(), endsAt: end.toISOString(), excludeTripId: query.get("excludeTripId"), departing: query.get("departing") === "true" })}`, {}, token);
   return { buses: [], drivers: drivers.map((driver) => ({ ...driver, id: String(driver.driverId), status: driver.available ? "WORKING" : "UNAVAILABLE" })) };
 }

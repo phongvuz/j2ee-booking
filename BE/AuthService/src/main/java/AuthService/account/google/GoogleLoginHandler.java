@@ -1,6 +1,6 @@
-package AuthService.google;
+package AuthService.account.google;
 
-import AuthService.service.GoogleAccountService;
+import AuthService.account.service.GoogleAccountService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;

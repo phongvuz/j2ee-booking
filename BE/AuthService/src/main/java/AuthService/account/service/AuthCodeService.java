@@ -1,4 +1,4 @@
-package AuthService.service;
+package AuthService.account.service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

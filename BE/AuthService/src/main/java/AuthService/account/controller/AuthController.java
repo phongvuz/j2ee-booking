@@ -1,8 +1,10 @@
-package AuthService.api;
+package AuthService.account.controller;
 
-import AuthService.google.GoogleLoginContext;
-import AuthService.service.*;
-import AuthService.user.UserRepository;
+import AuthService.account.dto.AuthDtos;
+import AuthService.account.google.GoogleLoginContext;
+import AuthService.account.service.AuthCodeService;
+import AuthService.account.service.AuthService;
+import AuthService.account.service.GoogleAccountService;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,8 +12,6 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -23,13 +23,12 @@ public class AuthController {
     private final AuthService auth;
     private final GoogleAccountService google;
     private final AuthCodeService codes;
-    private final UserRepository users;
     private final RSAKey key;
     private final boolean googleEnabled;
     private final String publicUrl;
-    public AuthController(AuthService auth, GoogleAccountService google, AuthCodeService codes, UserRepository users, RSAKey key,
+    public AuthController(AuthService auth, GoogleAccountService google, AuthCodeService codes, RSAKey key,
             @Value("${auth.google.enabled}") boolean googleEnabled, @Value("${auth.public-url}") String publicUrl) {
-        this.auth = auth; this.google = google; this.codes = codes; this.users = users; this.key = key;
+        this.auth = auth; this.google = google; this.codes = codes; this.key = key;
         this.googleEnabled = googleEnabled; this.publicUrl = publicUrl;
     }
 
@@ -82,20 +81,6 @@ public class AuthController {
         requireGoogle(); return tokens(google.exchange(request));
     }
 
-    @GetMapping("/api/admin/users")
-    public Map<String, Object> users(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        auth.requireAdmin(jwt);
-        if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phân trang không hợp lệ.");
-        var result = users.findAll(PageRequest.of(page, size, Sort.by("id"))).map(auth::profile);
-        return Map.of("content", result.getContent(), "page", page, "size", size,
-                "totalElements", result.getTotalElements(), "totalPages", result.getTotalPages());
-    }
-    @PatchMapping("/api/admin/users/{id}/role")
-    public AuthDtos.Profile changeRole(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
-            @Valid @RequestBody AuthDtos.RoleChange request) {
-        return auth.changeRole(jwt, id, request.role());
-    }
     private void requireGoogle() {
         if (!googleEnabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình đăng nhập Google.");
     }

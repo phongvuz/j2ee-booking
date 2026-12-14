@@ -1,8 +1,8 @@
 package AuthService;
 
+import AuthService.account.service.AuthService;
+import AuthService.account.service.TokenService;
 import AuthService.config.SigningKeyConfig;
-import AuthService.service.AuthService;
-import AuthService.service.TokenService;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

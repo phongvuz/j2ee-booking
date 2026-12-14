@@ -1,4 +1,4 @@
-package AuthService.api;
+package AuthService.common.exception;
 
 import java.util.LinkedHashMap;
 import org.springframework.dao.DataIntegrityViolationException;

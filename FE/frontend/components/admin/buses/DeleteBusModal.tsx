@@ -42,7 +42,7 @@ export function DeleteBusModal({
         </h3>
         <p className="text-xs text-gray-500 mb-4 leading-relaxed">
           Bạn có chắc chắn muốn xóa phương tiện biển số{" "}
-          <strong className="text-gray-900">{bus.plate}</strong> ({bus.id}) khỏi hệ thống? Thao tác này không thể hoàn tác.
+          <strong className="text-gray-900">{bus.plate}</strong> ({bus.busCode}) khỏi hệ thống? Thao tác này không thể hoàn tác.
         </p>
 
         <div className="flex items-center justify-center gap-3">
