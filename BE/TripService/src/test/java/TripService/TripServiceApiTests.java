@@ -151,21 +151,30 @@ class TripServiceApiTests {
 
     @Test
     void busCrudReturnsDtosAndPagination() throws Exception {
-        long id = createBus("BUS-001", "51B-123.45", 22, BusStatus.ACTIVE);
+        String created = mvc.perform(post("/api/buses").contentType(MediaType.APPLICATION_JSON)
+                        .content(busJson("BUS-001", "51B-123.45", 22, BusStatus.ACTIVE)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.createdAt").isString())
+                .andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(created, "$.id")).longValue();
+        String createdAt = JsonPath.read(created, "$.createdAt");
 
         mvc.perform(get("/api/buses/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.busCode").value("BUS-001"))
-                .andExpect(jsonPath("$.seatCount").value(22));
+                .andExpect(jsonPath("$.seatCount").value(22))
+                .andExpect(jsonPath("$.createdAt").value(createdAt));
         mvc.perform(get("/api/buses").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].createdAt").value(createdAt))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.page").value(0));
         mvc.perform(put("/api/buses/{id}", id).contentType(MediaType.APPLICATION_JSON)
                         .content(busJson("BUS-001", "51B-123.45", 34, BusStatus.INACTIVE)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.seatCount").value(34))
+                .andExpect(jsonPath("$.createdAt").value(createdAt))
                 .andExpect(jsonPath("$.status").value("INACTIVE"));
         mvc.perform(delete("/api/buses/{id}", id)).andExpect(status().isNoContent());
         mvc.perform(get("/api/buses/{id}", id)).andExpect(status().isNotFound());
@@ -452,6 +461,28 @@ class TripServiceApiTests {
         }
 
         @Test
+        void driverAssignmentsIncludeCurrentTripsInDepartureOrder() throws Exception {
+            long driver = TestDriver.id(db);
+            long cancelled = createTrip("B2-CANCELLED", bus, "SGN", "DLT", date, "11:00:00");
+            assignTestDriver(cancelled);
+            mvc.perform(patch("/api/trips/{id}/status", cancelled).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"status\":\"CANCELLED\"}")).andExpect(status().isOk());
+            createTrip("B2-UNASSIGNED", bus, "SGN", "DLT", date, "12:00:00");
+            long draft = createTrip("B2-DRAFT", bus, "SGN", "DLT", date, "13:00:00");
+            assignTestDriver(draft);
+
+            mvc.perform(get("/api/trips/assignments").param("driverId", String.valueOf(driver)).param("size", "1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+                    .andExpect(jsonPath("$.content[0].tripCode").value("B2"))
+                    .andExpect(jsonPath("$.content[0].busPlate").value("51B-999.01"));
+            mvc.perform(get("/api/trips/assignments").param("driverId", String.valueOf(driver))
+                            .param("size", "1").param("page", "1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].tripCode").value("B2-DRAFT"));
+            mvc.perform(get("/api/trips/assignments").param("driverId", String.valueOf(driver + 1)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        }
+
+        @Test
         void transitionsFollowDepartureTimeAndTerminalStates() throws Exception {
             changeStatus("COMPLETED", 409);
             changeStatus("DEPARTED", 409);
@@ -475,7 +506,8 @@ class TripServiceApiTests {
             long smaller = createBus("B2-SMALL", "51B-999.03", 12, BusStatus.ACTIVE);
             edit(bus, "HAN", 409);
             mvc.perform(put("/api/trips/{id}", trip).contentType(MediaType.APPLICATION_JSON)
-                    .content(tripJson("B2", bus, "SGN", "DLT", date, "11:00:00"))).andExpect(status().isConflict());
+                    .content(tripJson("B2", bus, "SGN", "DLT", date, "11:00:00"))).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value("Không thể đổi lộ trình hoặc giờ xuất bến vì chuyến vẫn còn vé hiệu lực."));
             changeStatus("DRAFT", 409);
             changeStatus("CANCELLED", 409);
             edit(smaller, "DLT", 409);

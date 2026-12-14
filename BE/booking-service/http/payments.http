@@ -27,7 +27,7 @@ Content-Type: application/json
 }
 
 ### Tra cứu trạng thái sau khi quay về
-GET {{baseUrl}}/orders/search?pnr={{pnr}}&phone=0901234567
+GET {{baseUrl}}/orders/search?pnr={{pnr}}
 
 ### Nhân viên ghi nhận tiền mặt đã thu
 POST {{baseUrl}}/orders/{{orderId}}/counter-payments

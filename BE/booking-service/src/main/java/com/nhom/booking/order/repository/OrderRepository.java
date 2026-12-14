@@ -31,9 +31,8 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     @EntityGraph(attributePaths = "trip")
     List<Order> findTop6ByOrderByBookingDateDescIdDesc();
 
-    /** Tra cứu vé: phải khớp cả PNR (không phân biệt hoa/thường) và số điện thoại. */
     @EntityGraph(attributePaths = "trip")
-    Optional<Order> findByPnrCodeIgnoreCaseAndCustomerPhone(String pnrCode, String customerPhone);
+    Optional<Order> findByPnrCodeIgnoreCase(String pnrCode);
 
     /** Khóa dòng đơn khi sửa / thanh toán / hủy để hai thao tác cùng lúc không đè nhau. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

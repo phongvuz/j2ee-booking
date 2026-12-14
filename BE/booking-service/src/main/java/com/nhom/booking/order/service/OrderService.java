@@ -5,6 +5,7 @@ import com.nhom.booking.trip.dto.BookedSeatsDTO;
 import com.nhom.booking.order.dto.OrderCreateRequest;
 import com.nhom.booking.order.dto.OrderDTO;
 import com.nhom.booking.order.dto.OrderFilters;
+import com.nhom.booking.order.dto.OrderLookupDTO;
 import com.nhom.booking.order.dto.OrderUpdateRequest;
 import com.nhom.booking.payment.entity.PaymentMethod;
 
@@ -20,8 +21,8 @@ public interface OrderService {
     /** Danh sách đơn cho admin: lọc theo từ khóa (PNR, tên, SĐT) và trạng thái, có phân trang. */
     PageResponse<OrderDTO> getOrders(OrderFilters filters, int page, int size, Long ownerId);
 
-    /** Tra cứu vé công khai: cần cả mã PNR và số điện thoại. */
-    OrderDTO lookup(String pnr, String phone);
+    /** Tra cứu trạng thái theo PNR, kèm chi tiết nếu tài khoản đã đăng nhập là chủ đơn. */
+    OrderLookupDTO lookup(String pnr, Long ownerId);
 
     /** Ghế đã có người đặt của một chuyến (để tô xám trên sơ đồ ghế). */
     BookedSeatsDTO getBookedSeats(Long tripId);

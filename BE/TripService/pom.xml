@@ -93,6 +93,11 @@
 		<testResources>
 			<testResource><directory>src/test/resources</directory></testResource>
 			<testResource>
+				<directory>src/main/resources/db/owned</directory>
+				<targetPath>trip-test-migrations</targetPath>
+				<includes><include>V14__bus_created_at.sql</include></includes>
+			</testResource>
+			<testResource>
 				<directory>../db/legacy/migration</directory>
 				<targetPath>booking-test-migrations</targetPath>
 				<includes>

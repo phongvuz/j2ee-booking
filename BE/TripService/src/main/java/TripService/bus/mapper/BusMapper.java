@@ -20,6 +20,6 @@ public class BusMapper {
 
     public BusResponse toResponse(Bus bus) {
         return new BusResponse(bus.getId(), bus.getBusCode(), bus.getPlateNumber(),
-                bus.getType(), bus.getSeatCount(), bus.getStatus());
+                bus.getType(), bus.getSeatCount(), bus.getStatus(), bus.getCreatedAt());
     }
 }

@@ -25,7 +25,14 @@ export async function spring<T>(service: Service, path: string, options: Request
   if (response.status === 204) return undefined as T;
   const result = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new ApiError(result?.detail || result?.message || "Dịch vụ từ chối yêu cầu.", response.status);
+    const message = result?.detail || result?.message;
+    if (response.status === 401 && (!message || message === "Authentication required")) {
+      throw new ApiError("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.", 401);
+    }
+    if (response.status === 403 && (!message || message === "Admin access required" || message === "Access denied")) {
+      throw new ApiError("Tài khoản không có quyền thực hiện thao tác này.", 403);
+    }
+    throw new ApiError(message || "Dịch vụ từ chối yêu cầu.", response.status);
   }
   if (result === null) throw new ApiError("Dịch vụ trả dữ liệu không hợp lệ.", 502);
   return result as T;

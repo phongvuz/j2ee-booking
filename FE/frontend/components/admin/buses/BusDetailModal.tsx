@@ -67,6 +67,14 @@ export function BusDetailModal({
               <span className="text-gray-400 block text-[11px]">Sức chứa</span>
               <span className="font-bold text-gray-900">{bus.capacity} chỗ ngồi/phòng</span>
             </div>
+            <div className="col-span-2">
+              <span className="text-gray-400 block text-[11px]">Thời gian thêm xe</span>
+              {bus.createdAt ? <time dateTime={bus.createdAt} className="font-bold text-gray-900">
+                {new Date(bus.createdAt).toLocaleString("vi-VN", {
+                  dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
+                })}
+              </time> : <span className="text-gray-600">Chưa có dữ liệu</span>}
+            </div>
           </div>
         </div>
 

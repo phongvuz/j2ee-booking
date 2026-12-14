@@ -57,19 +57,19 @@ public class TripServiceImpl implements TripService {
     public TripResponse create(TripRequest request) {
         validateRoute(request);
         if (tripRepository.existsByTripCode(request.tripCode())) {
-            throw new BusinessConflictException("Trip code already exists.");
+            throw new BusinessConflictException("Mã chuyến xe đã tồn tại.");
         }
         Bus bus = findActiveBusForUpdate(request.busId());
         if (tripRepository.existsByBusIdAndDepartureDateAndDepartureTime(
                 bus.getId(), request.departureDate(), request.departureTime())) {
-            throw new BusinessConflictException("This bus already has a trip at the requested departure time.");
+            throw new BusinessConflictException("Xe đã được phân công cho chuyến khác cùng giờ xuất bến.");
         }
         Trip trip = tripMapper.toEntity(request, bus);
         trip.assign(request.driverId(), request.endsAt());
         dispatch.validate(trip, TripStatus.DRAFT);
         if (request.status() != null && request.status() != TripStatus.DRAFT) {
             if (request.status() != TripStatus.OPEN) {
-                throw new BusinessConflictException("New trips can only be DRAFT or OPEN.");
+                throw new BusinessConflictException("Chuyến mới chỉ có thể ở trạng thái Dự kiến hoặc Mở bán.");
             }
             applyStatus(trip, TripStatus.OPEN);
         }
@@ -78,7 +78,7 @@ public class TripServiceImpl implements TripService {
 
     @Override
     public TripResponse getById(Long id) {
-        Trip trip = tripRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Trip", id));
+        Trip trip = tripRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chuyến xe", id));
         salesRepository.applyCounts(List.of(trip));
         return tripMapper.toResponse(trip);
     }
@@ -104,11 +104,11 @@ public class TripServiceImpl implements TripService {
             case OPEN -> {
                 findActiveBusForUpdate(trip.getBus().getId());
                 if (!departure.isAfter(now) || trip.getEmptySeats() <= 0) {
-                    throw new BusinessConflictException("Only future trips with available seats can open for sale.");
+                    throw new BusinessConflictException("Chỉ mở bán chuyến chưa đến giờ xuất bến và còn ghế trống.");
                 }
             }
             case DEPARTED, COMPLETED -> {
-                if (departure.isAfter(now)) throw new BusinessConflictException("Departure time has not arrived.");
+                if (departure.isAfter(now)) throw new BusinessConflictException("Chưa đến giờ xuất bến của chuyến.");
             }
         }
         trip.changeStatus(next);
@@ -117,7 +117,7 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void confirmRefund(long id, long orderId, String reference, String actor) {
-        if (!tripRepository.existsById(id)) throw new ResourceNotFoundException("Trip", id);
+        if (!tripRepository.existsById(id)) throw new ResourceNotFoundException("chuyến xe", id);
         salesRepository.confirmRefund(id, orderId, reference, actor);
     }
 
@@ -129,6 +129,16 @@ public class TripServiceImpl implements TripService {
                 .and(TripSpecifications.keyword(keyword)), pageable);
         salesRepository.applyCounts(result.getContent());
         return PageResponse.from(result.map(tripMapper::toResponse));
+    }
+
+    @Override
+    public PageResponse<AssignedTrip> assignments(long driverId, int page, int size) {
+        var pageable = PageRequest.of(page, size, Sort.by("departureDate", "departureTime", "id"));
+        var result = tripRepository.findAll((trip, query, cb) -> cb.and(cb.equal(trip.get("driverId"), driverId),
+                trip.get("status").in(TripStatus.DRAFT, TripStatus.OPEN, TripStatus.DEPARTED)), pageable);
+        return PageResponse.from(result.map(trip -> new AssignedTrip(trip.getId(), trip.getTripCode(),
+                trip.getDeparture(), trip.getDestination(), trip.getDepartureDate(), trip.getDepartureTime(),
+                trip.getEndsAt(), trip.getBus().getPlateNumber(), trip.getStatus())));
     }
 
     @Override
@@ -168,13 +178,13 @@ public class TripServiceImpl implements TripService {
         salesRepository.applyCounts(List.of(trip));
         validateRoute(request);
         if (tripRepository.existsByTripCodeAndIdNot(request.tripCode(), id)) {
-            throw new BusinessConflictException("Trip code already exists.");
+            throw new BusinessConflictException("Mã chuyến xe đã tồn tại.");
         }
         boolean changingBus = !trip.getBus().getId().equals(request.busId());
         boolean changingTime = !trip.getDepartureDate().equals(request.departureDate())
                 || !trip.getDepartureTime().equals(request.departureTime());
         if (changingTime && !request.departureDate().atTime(request.departureTime()).isAfter(LocalDateTime.now(clock))) {
-            throw new BusinessConflictException("Choose a future departure time.");
+            throw new BusinessConflictException("Giờ xuất bến phải sau thời điểm hiện tại.");
         }
         boolean changingRoute = !trip.getDeparture().equals(request.departure())
                 || !trip.getDestination().equals(request.destination())
@@ -182,20 +192,20 @@ public class TripServiceImpl implements TripService {
         Bus bus = changingBus ? findActiveBusForUpdate(request.busId()) : trip.getBus();
         if (changingBus || changingRoute) {
             if (trip.getStatus().locksItinerary()) {
-                throw new BusinessConflictException("This trip's itinerary and bus are final.");
+                throw new BusinessConflictException("Lộ trình, giờ xuất bến và xe của chuyến này đã được chốt.");
             }
             // Serialize schedule changes for the same bus, including a change of time only.
             if (!changingBus) findActiveBusForUpdate(request.busId());
             TripSales sales = sales(trip);
-            if (sales.hasHolds()) throw new BusinessConflictException("Seats are currently held on this trip.");
+            if (sales.hasHolds()) throw new BusinessConflictException("Chuyến đang có ghế được khách giữ. Hãy thử lại sau khi lượt giữ ghế kết thúc.");
             if (changingRoute && sales.hasActiveTickets()) {
-                throw new BusinessConflictException("Cannot change the route or departure time with active tickets.");
+                throw new BusinessConflictException("Không thể đổi lộ trình hoặc giờ xuất bến vì chuyến vẫn còn vé hiệu lực.");
             }
             if (changingBus) sales.requireCompatibleBus(trip, bus);
         }
         if (tripRepository.existsByBusIdAndDepartureDateAndDepartureTimeAndIdNot(
                 bus.getId(), request.departureDate(), request.departureTime(), id)) {
-            throw new BusinessConflictException("This bus already has a trip at the requested departure time.");
+            throw new BusinessConflictException("Xe đã được phân công cho chuyến khác cùng giờ xuất bến.");
         }
         tripMapper.updateEntity(request, bus, trip);
         Long driver = request.driverId() == null ? trip.getDriverId() : request.driverId();
@@ -218,7 +228,7 @@ public class TripServiceImpl implements TripService {
         }
         TripSales sales = sales(trip);
         if (sales.hasHistory() || sales.hasHolds()) {
-            throw new BusinessConflictException("Cannot delete a trip with ticket history or held seats.");
+            throw new BusinessConflictException("Không thể xóa chuyến đã có lịch sử vé hoặc đang có ghế được giữ.");
         }
         tripRepository.delete(trip);
         tripRepository.flush();
@@ -226,23 +236,23 @@ public class TripServiceImpl implements TripService {
 
     private Trip findForUpdate(Long id) {
         Trip trip = tripRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip", id));
+                .orElseThrow(() -> new ResourceNotFoundException("chuyến xe", id));
         guards.requireIdle(id);
         return trip;
     }
 
     private Bus findActiveBusForUpdate(Long id) {
         Bus bus = busRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Bus", id));
+                .orElseThrow(() -> new ResourceNotFoundException("xe", id));
         if (bus.getStatus() != BusStatus.ACTIVE) {
-            throw new BusinessConflictException("Only active buses can be assigned to trips.");
+            throw new BusinessConflictException("Chỉ có thể phân công xe đang hoạt động cho chuyến.");
         }
         return bus;
     }
 
     private void validateRoute(TripRequest request) {
         if (request.departure().equalsIgnoreCase(request.destination())) {
-            throw new InvalidRequestException("Departure and destination must be different.");
+            throw new InvalidRequestException("Điểm khởi hành và điểm đến phải khác nhau.");
         }
     }
 

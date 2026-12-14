@@ -36,13 +36,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                "The operation conflicts with existing data. Check unique codes and related records.");
+                "Dữ liệu bị trùng mã hoặc xung đột với bản ghi liên quan. Vui lòng kiểm tra lại.");
     }
 
     @ExceptionHandler(PessimisticLockingFailureException.class)
     public ProblemDetail handleConcurrentModification(PessimisticLockingFailureException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                "This record is being changed by another request. Please retry.");
+                "Bản ghi đang được cập nhật bởi yêu cầu khác. Vui lòng thử lại.");
     }
 
     @Override
@@ -52,7 +52,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         exception.getBindingResult().getFieldErrors().forEach(error ->
                 errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
-                "Request validation failed.");
+                errors.isEmpty() ? "Dữ liệu gửi lên không hợp lệ." : String.join(" ", errors.values()));
         problem.setProperty("errors", errors);
         return handleExceptionInternal(exception, problem, headers, status, request);
     }

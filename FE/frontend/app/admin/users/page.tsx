@@ -1,29 +1,42 @@
-import { ManagePage, cardClass, inputClass } from "@/components/admin/ManagePage";
+import { ManagePage, ManageTable, inputClass } from "@/components/admin/ManagePage";
 import OperationForm from "@/components/admin/OperationForm";
-import { positiveInteger } from "@/lib/query-params";
+import { positiveInteger, tablePageSize } from "@/lib/query-params";
 import { requireSession, type Account } from "@/lib/session";
 import { spring, type SpringPage } from "@/lib/spring";
+
+const roleLabels = { ADMIN: "Quản trị viên", CLIENT: "Khách hàng", STAFF: "Nhân viên bán vé" };
 
 export default async function AdminUsersPage({ searchParams }: PageProps<"/admin/users">) {
   const { token } = await requireSession("/admin/users", ["ADMIN"]);
   const query = await searchParams;
-  const page = positiveInteger(typeof query.page === "string" ? query.page : "", 1);
-  const users = await spring<SpringPage<Account>>("auth", `/api/admin/users?page=${page - 1}&size=20`, {}, token);
-  return <ManagePage title="Quản lý tài khoản" previous={page > 1 ? `?page=${page - 1}` : undefined}
-    next={page < users.totalPages ? `?page=${page + 1}` : undefined}>
-    {users.content.map((user) => <article key={user.id} className={`${cardClass} flex flex-wrap items-start justify-between gap-4`}>
-      <div><h2 className="font-bold">{user.fullName || user.username}</h2>
-        <p className="text-sm text-slate-600">{user.username} · {user.email || "Chưa có email"}</p>
-        <p className="mt-1 text-sm">{user.role} · {user.status === "ACTIVE" ? "Hoạt động" : "Đã khóa"}</p>
-      </div>
-      {user.role !== "ADMIN" && <OperationForm key={user.role} operation="role" ids={[user.id]} label="Lưu quyền"
-        confirm="Đổi quyền và yêu cầu tài khoản đăng nhập lại?">
-        <label className="mr-2 text-sm">Quyền
-          <select name="role" defaultValue={user.role} className={`${inputClass} ml-2`}>
-            <option value="CLIENT">Khách hàng</option><option value="STAFF">Nhân viên bán vé</option>
-          </select>
-        </label>
-      </OperationForm>}
-    </article>)}
+  const page = positiveInteger(query.page, 1, 100000);
+  const size = tablePageSize(query.limit);
+  const users = await spring<SpringPage<Account>>("auth", `/api/admin/users?page=${page - 1}&size=${size}`, {}, token);
+  return <ManagePage title="Quản lý tài khoản">
+    <ManageTable columns={["Họ tên", "Tên đăng nhập", "Email", "Quyền", "Trạng thái", "Thao tác"]}
+      result={users} pathname="/admin/users" itemLabel="tài khoản"
+      empty={!users.content.length ? "Không có tài khoản." : undefined}>
+      {users.content.map((user) => <tr key={user.id}>
+        <td className="font-semibold text-gray-900">{user.fullName || "—"}</td>
+        <td>{user.username}</td>
+        <td>{user.email || "—"}</td>
+        <td>{roleLabels[user.role]}</td>
+        <td><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-semibold ${user.status === "ACTIVE"
+          ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+          {user.status === "ACTIVE" ? "Hoạt động" : "Đã khóa"}
+        </span></td>
+        <td>{user.role !== "ADMIN" ? <details>
+          <summary className="cursor-pointer whitespace-nowrap font-semibold text-brand-primary">Đổi quyền</summary>
+          <OperationForm key={user.role} operation="role" ids={[user.id]} label="Lưu quyền" className="mt-3"
+            confirm="Đổi quyền và yêu cầu tài khoản đăng nhập lại?">
+            <label className="grid text-sm">Quyền
+              <select name="role" defaultValue={user.role} className={inputClass}>
+                <option value="CLIENT">{roleLabels.CLIENT}</option><option value="STAFF">{roleLabels.STAFF}</option>
+              </select>
+            </label>
+          </OperationForm>
+        </details> : "—"}</td>
+      </tr>)}
+    </ManageTable>
   </ManagePage>;
 }

@@ -34,7 +34,7 @@ test("trip form times reach TripService in Vietnam local time on create and edit
   for (const time of ["2026-02-30T08:00:30", "2026-12-02T24:00:00Z", "2026-12-02"]) {
     assert.equal(tripSchema.safeParse({ ...fields, time }).success, false);
     const request = new Request("http://localhost/api/trips", { method: "POST", body: JSON.stringify({ ...fields, status: "DRAFT", time }) });
-    await assert.rejects(manageTrips(request, new URLSearchParams(), [], "test"), { status: 400, message: "Ngày giờ không hợp lệ." });
+    await assert.rejects(manageTrips(request, new URLSearchParams(), [], "test"), { status: 400, message: "Giờ xuất bến không hợp lệ." });
   }
   assert.equal(writes.length, 4);
 });

@@ -89,7 +89,6 @@ export default function AdminTripsPage() {
         return { success: true };
       }
 
-      toastError(response.message || "Không thể tạo chuyến xe", "Lỗi tạo mới");
       return { success: false, message: response.message };
     } else if (selectedTrip) {
       const response = await updateTrip(selectedTrip.id, data);
@@ -98,7 +97,6 @@ export default function AdminTripsPage() {
         return { success: true };
       }
 
-      toastError(response.message || "Không thể cập nhật chuyến xe", "Lỗi");
       return { success: false, message: response.message };
     }
     return { success: false };

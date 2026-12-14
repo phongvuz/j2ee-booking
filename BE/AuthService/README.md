@@ -223,7 +223,7 @@ JWT CLIENT gọi `/api/v1/customer/orders` để đặt/xem danh sách vé của
 Khách chỉ tự hủy trước giờ xuất bến của chuyến OPEN; việc kiểm tra diễn ra dưới khóa
 chuyến để không đua với thao tác xuất bến. Trường hợp khác cần quản trị xử lý.
 API `/api/v1/orders` và pay vẫn yêu cầu ADMIN. Trip/Bus/Employee/Dashboard quản trị
-vẫn yêu cầu ADMIN. Tra cứu công khai PNR + điện thoại giữ nguyên hợp đồng cũ.
+vẫn yêu cầu ADMIN. Tra cứu công khai theo PNR trả về trạng thái vé.
 
 ## Migration và kiểm thử
 

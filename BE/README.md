@@ -77,7 +77,7 @@ Dashboard chuyển tiếp JWT ADMIN đang gọi nó sang hai nguồn HTTP; vì v
 Dashboard cần cả ba audience. Token chỉ có audience Employees vẫn vào được Employees
 nhưng Dashboard trả 503 khi nguồn từ chối token. Không tắt kiểm audience để ghép dịch vụ.
 
-API tìm chuyến, ghế đã đặt, tra cứu PNR + điện thoại và tạo đơn vãng lai mở công khai.
+API tìm chuyến, ghế đã đặt, tra cứu trạng thái vé theo PNR và tạo đơn vãng lai mở công khai.
 Booking phân quyền CLIENT, STAFF, ADMIN bằng JWT. Đăng ký tạo CLIENT. ADMIN đổi CLIENT ↔ STAFF trong màn Quản lý tài khoản. Các API chuyến/xe quản trị, nhân sự
 và Dashboard yêu cầu ADMIN. Với CLIENT, claim sub là ID số của tài khoản.
 

@@ -60,9 +60,9 @@ public class PublicTripService {
 
     public PublicTripResponse getById(long id) {
         Trip trip = trips.findOne(bookableNow().and((row, query, cb) -> cb.equal(row.get("id"), id)))
-                .orElseThrow(() -> new ResourceNotFoundException("Trip", id));
+                .orElseThrow(() -> new ResourceNotFoundException("chuyến xe", id));
         sales.applyCounts(List.of(trip));
-        if (trip.getAvailableSeats() <= 0) throw new ResourceNotFoundException("Trip", id);
+        if (trip.getAvailableSeats() <= 0) throw new ResourceNotFoundException("chuyến xe còn ghế trống", id);
         return PublicTripResponse.from(trip);
     }
 

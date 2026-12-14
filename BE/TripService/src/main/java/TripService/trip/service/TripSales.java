@@ -23,10 +23,10 @@ public record TripSales(List<Ticket> tickets, boolean liveHold) {
 
     public void requireClosable() {
         if (hasHolds() || hasActiveTickets()) {
-            throw new BusinessConflictException("Release held seats and cancel active tickets first.");
+            throw new BusinessConflictException("Cần nhả ghế đang giữ và hủy các vé còn hiệu lực trước.");
         }
         if (tickets.stream().anyMatch(Ticket::needsRefundReview)) {
-            throw new BusinessConflictException("Settle or reconcile cancelled ticket refunds first.");
+            throw new BusinessConflictException("Cần hoàn tiền hoặc đối soát các vé đã hủy trước.");
         }
     }
 
@@ -35,15 +35,15 @@ public record TripSales(List<Ticket> tickets, boolean liveHold) {
         Bus old = trip.getBus();
         if (old.getSeatCount() != next.getSeatCount()
                 || !old.getSeatLayoutVersion().equals(next.getSeatLayoutVersion())) {
-            throw new BusinessConflictException("Ticket history requires the same capacity and seat layout.");
+            throw new BusinessConflictException("Chuyến đã có lịch sử vé. Xe thay thế phải có cùng sức chứa và sơ đồ ghế.");
         }
         for (Ticket ticket : tickets) {
             if (ticket.seats() == null || ticket.seats().isBlank()) {
-                throw new BusinessConflictException("The original seats of this ticket cannot be verified.");
+                throw new BusinessConflictException("Không thể xác minh ghế gốc trong lịch sử vé.");
             }
             for (String seat : ticket.seats().split(",")) {
                 if (!TripSeats.contains(next, seat)) {
-                    throw new BusinessConflictException("Replacement bus does not contain historical seat " + seat);
+                    throw new BusinessConflictException("Xe thay thế không có ghế " + seat + " đã ghi trong lịch sử vé.");
                 }
             }
         }

@@ -80,7 +80,7 @@ public class Trip {
     public void requireTransition(TripStatus next) {
         if (!status.allows(next)) {
             throw new BusinessConflictException(
-                    "Cannot change trip from " + status + " to " + next + ".");
+                    "Không thể chuyển trạng thái chuyến từ " + status + " sang " + next + ".");
         }
     }
 

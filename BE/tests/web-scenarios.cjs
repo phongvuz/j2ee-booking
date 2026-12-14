@@ -106,9 +106,19 @@ async function runWebScenarios({ request, base, google, vnpaySecret, trip, admin
   const pnr = created.data.pnr;
   const history = await expect(customer, '/bookings', 200);
   assert.ok((await history.text()).includes(pnr));
-  const lookupPath = `/api/bookings?pnr=${pnr}&phone=${contact.phone}`;
+  const lookupPage = await (await expect(guest, '/lookup', 200)).text();
+  assert.match(lookupPage, /<fieldset(?![^>]*\bdisabled\b)[^>]*>\s*<div>\s*<label[^>]*for="lookup-pnr"/);
+  assert.doesNotMatch(lookupPage, /id="lookup-phone"/);
+  await expect(guest, `/api/bookings?phone=${contact.phone}`, 400);
+  const lookupPath = `/api/bookings?pnr=${pnr}`;
   const lookup = await (await expect(guest, lookupPath, 200)).json();
-  assert.equal(lookup.data[0].pnr, pnr);
+  assert.deepEqual(lookup.data, [{ pnr, status: 'PENDING' }]);
+  const ownerLookup = await (await expect(customer, lookupPath, 200)).json();
+  assert.equal(ownerLookup.data[0].user.phone, contact.phone);
+  const ordersByStatus = async (status) => (await expect(staff, `/admin/orders?pnr=${pnr}&status=${status}`, 200)).text();
+  const orderHeading = new RegExp(`<h2[^>]*>${pnr}`);
+  assert.match(await ordersByStatus('PENDING'), orderHeading);
+  assert.doesNotMatch(await ordersByStatus('PAID'), orderHeading);
 
   const checkout = await (await expect(customer, '/api/payments/vnpay', 201, post({ pnr, ...contact }))).json();
   const redirect = new URL(checkout.data.paymentUrl);
@@ -127,8 +137,8 @@ async function runWebScenarios({ request, base, google, vnpaySecret, trip, admin
   assert.match(await (await expect(customer, resultPath, 200)).text(), /Vé của bạn đã được xác nhận/);
   const confirmed = await (await expect(guest, lookupPath, 200)).json();
   assert.equal(confirmed.data[0].status, 'CONFIRMED');
-  const paidOrder = await (await expect(staff, `/admin/orders?pnr=${pnr}`, 200)).text();
-  assert.match(paidOrder, /Đã thanh toán/);
+  const paidOrder = await ordersByStatus('PAID');
+  assert.match(paidOrder, orderHeading);
   assert.doesNotMatch(paidOrder, /Xác nhận đã thu/);
   assert.equal((await request('booking', 'GET', '/api/v1/payments/vnpay/ipn?' + paid, undefined, 200, '')).RspCode, '02');
   const duplicate = callback('123452');
@@ -139,6 +149,30 @@ async function runWebScenarios({ request, base, google, vnpaySecret, trip, admin
   await expect(staff, '/api/operations', 200, post(refund));
   await expect(staff, '/api/operations', 200, post(refund));
   assert.match(await (await expect(customer, '/success/result?' + duplicate, 200)).text(), /Giao dịch đã được hoàn tiền/);
+
+  const { id: orderId } = ownerLookup.data[0];
+  const order = await request('booking', 'GET', `/api/v1/orders/${orderId}`);
+  const ticket = order.tickets[0];
+  await expect(staff, '/api/operations', 200, post({ operation: 'cancel-ticket', ids: [orderId, ticket.id] }));
+  assert.doesNotMatch(await ordersByStatus('REFUNDED'), orderHeading);
+  const cancelled = await request('booking', 'GET', `/api/v1/orders/${orderId}`);
+  const cancellation = cancelled.tickets[0].cancellations[0];
+  await expect(staff, '/api/operations', 200, post({ operation: 'refund-ticket', ids: [orderId, ticket.id, cancellation.id],
+    fields: { method: 'CASH', confirmed: 'on' } }));
+  assert.match(await ordersByStatus('REFUNDED'), orderHeading);
+  assert.doesNotMatch(await ordersByStatus('PAID'), orderHeading);
+
+  const paidLedger = await (await expect(staff, '/admin/payments?status=PAID', 200)).text();
+  const refundedLedger = await (await expect(staff, '/admin/payments?status=REFUNDED', 200)).text();
+  assert.match(paidLedger, /VNP-123451/);
+  assert.doesNotMatch(paidLedger, /VNP-123452|REFUND-TICKET-/);
+  assert.match(refundedLedger, /VNP-123452/);
+  assert.match(refundedLedger, new RegExp(`REFUND-TICKET-${cancellation.id}`));
+  assert.doesNotMatch(refundedLedger, /VNP-123451/);
+  const ledgerPage = await request('booking', 'GET', '/api/v1/payments/ledger?status=REFUNDED&page=1&size=1');
+  assert.equal(ledgerPage.totalElements, 2);
+  assert.equal(ledgerPage.content[0].id, 'VNP-123452');
+  assert.equal(ledgerPage.content[0].pnr, pnr);
 
   await expect(customer, '/api/auth/logout', 200, { method: 'POST' });
   await expect(customer, '/profile', 307);

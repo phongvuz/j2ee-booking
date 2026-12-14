@@ -6,6 +6,7 @@ import com.nhom.booking.order.dto.OrderCreateRequest;
 import com.nhom.booking.order.dto.OrderDTO;
 import com.nhom.booking.order.dto.OrderDashboardStats;
 import com.nhom.booking.order.dto.OrderFilters;
+import com.nhom.booking.order.dto.OrderLookupDTO;
 import com.nhom.booking.order.dto.OrderUpdateRequest;
 import com.nhom.booking.payment.dto.VnpayIpnResponse;
 import com.nhom.booking.payment.entity.PaymentMethod;
@@ -126,7 +127,7 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.totalElements").value(1));
         verify(orderService).getOrders(new OrderFilters(null, "NHAXE-TEST",
-                LocalDate.of(2026, 11, 30), 3L, OrderStatus.PENDING), 0, 10, null);
+                LocalDate.of(2026, 11, 30), 3L, OrderStatus.PENDING, null), 0, 10, null);
     }
 
     @Test
@@ -146,22 +147,34 @@ class OrderControllerTest {
     }
 
     @Test
-    void shouldRejectLookupWithoutPhone() throws Exception {
-        when(orderService.lookup("NHAXE-1A2B3C", null))
-                .thenThrow(new ResourceNotFoundException("Không tìm thấy vé với thông tin đã nhập"));
-        mockMvc.perform(get("/api/v1/orders/search").param("pnr", "NHAXE-1A2B3C"))
+    void shouldLookUpByCodeAndRejectPhoneAlone() throws Exception {
+        when(orderService.lookup("SGU-ABC234", null))
+                .thenReturn(new OrderLookupDTO("SGU-ABC234", OrderStatus.PENDING, null));
+        when(orderService.lookup("SGU-MISSING", null))
+                .thenThrow(new ResourceNotFoundException("Không tìm thấy vé với mã đặt chỗ đã nhập"));
+
+        mockMvc.perform(get("/api/v1/orders/search").param("pnr", " SGU-ABC234 "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pnrCode").value("SGU-ABC234"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.details").doesNotExist());
+        mockMvc.perform(get("/api/v1/orders/search").param("phone", "0901112223"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/orders/search").param("pnr", "SGU-MISSING"))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void shouldThrottleBothPhoneFormatsTogether() throws Exception {
-        when(orderService.lookup("NHAXE-TEST", "0991112223")).thenReturn(new OrderDTO());
+    void shouldThrottleBothCodeCasesTogether() throws Exception {
+        var result = new OrderLookupDTO("NHAXE-TEST", OrderStatus.PENDING, null);
+        when(orderService.lookup("NHAXE-TEST", null)).thenReturn(result);
+        when(orderService.lookup("nhaxe-test", null)).thenReturn(result);
         for (int index = 0; index < 20; index++) {
-            String phone = index % 2 == 0 ? "0991112223" : "+84991112223";
-            mockMvc.perform(get("/api/v1/orders/search").param("pnr", "NHAXE-TEST").param("phone", phone))
+            String code = index % 2 == 0 ? "NHAXE-TEST" : "nhaxe-test";
+            mockMvc.perform(get("/api/v1/orders/search").param("pnr", code))
                     .andExpect(status().isOk());
         }
-        mockMvc.perform(get("/api/v1/orders/search").param("pnr", "NHAXE-TEST").param("phone", "0991112223"))
+        mockMvc.perform(get("/api/v1/orders/search").param("pnr", "NHAXE-TEST"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists(HttpHeaders.RETRY_AFTER));
     }

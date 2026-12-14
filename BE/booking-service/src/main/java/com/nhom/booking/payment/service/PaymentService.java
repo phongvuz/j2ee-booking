@@ -25,7 +25,6 @@ import com.nhom.booking.trip.entity.Trip;
 import com.nhom.booking.trip.service.TripClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.MultiValueMap;
@@ -201,14 +200,11 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public PageResponse<PaymentReviewResponse> getLedger(int page, int size, PaymentReceipt.Status status) {
-        var pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)),
-                Sort.by(Sort.Direction.DESC, "receivedAt", "id"));
-        var pageOfReceipts = status == null ? receipts.findAll(pageable) : receipts.findByStatus(status, pageable);
-        return PageResponse.from(pageOfReceipts
-                .map(receipt -> new PaymentReviewResponse(receipt.getId(), receipt.getOrderId(),
-                        receipt.getReference(), BigDecimal.valueOf(receipt.getAmount(), 2),
-                        receipt.getPaidAt(), receipt.getReceivedAt(), receipt.getMethod().name(), receipt.getStatus().name(),
-                        receipt.getRefundReference(), receipt.getResolvedAt())));
+        var pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)));
+        return PageResponse.from(receipts.findLedger(status == null ? null : status.name(), pageable)
+                .map(entry -> new PaymentReviewResponse(entry.getId(), entry.getOrderId(), entry.getPnr(),
+                        entry.getReference(), entry.getAmountVnd(), entry.getPaidAt(), entry.getReceivedAt(),
+                        entry.getMethod(), entry.getStatus(), entry.getRefundReference(), entry.getResolvedAt())));
     }
 
     @Transactional

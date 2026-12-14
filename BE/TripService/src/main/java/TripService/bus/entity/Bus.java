@@ -8,6 +8,9 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 @Entity
 @Table(name = "buses")
@@ -38,6 +41,10 @@ public class Bus {
     @Column(nullable = false, length = 30)
     private BusStatus status;
 
+    @Generated(event = EventType.INSERT)
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private Instant createdAt;
+
     protected Bus() {
     }
 
@@ -63,4 +70,5 @@ public class Bus {
     public String getType() { return type; }
     public int getSeatCount() { return seatCount; }
     public BusStatus getStatus() { return status; }
+    public Instant getCreatedAt() { return createdAt; }
 }

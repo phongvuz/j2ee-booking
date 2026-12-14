@@ -12,6 +12,7 @@ public record OrderFilters(
         @Size(max = 30) String pnr,
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
         @Positive Long tripId,
-        OrderStatus status
+        OrderStatus status,
+        Boolean refunded
 ) {
 }

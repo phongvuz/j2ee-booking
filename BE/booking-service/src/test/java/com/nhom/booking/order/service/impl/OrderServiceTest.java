@@ -177,18 +177,17 @@ class OrderServiceTest {
     }
 
     @Test
-    void lookupRequiresBothValuesAndReturnsSameErrorForBothMismatches() {
+    void lookupReturnsDetailsOnlyToTheOrderOwner() {
         Order order = existingOrder(5L, OrderStatus.PENDING, "1A1");
-        when(orderRepository.findByPnrCodeIgnoreCaseAndCustomerPhone("NHAXE-TEST01", "0901112223"))
+        when(orderRepository.findByPnrCodeIgnoreCase("nhaxe-test01"))
                 .thenReturn(Optional.of(order));
-        OrderDTO result = orderService.lookup("NHAXE-TEST01", "+84901112223");
-        assertEquals(5L, result.getId());
-        assertEquals(null, result.getUserId());
-        var wrongPhone = assertThrows(ResourceNotFoundException.class,
-                () -> orderService.lookup("NHAXE-TEST01", "0901112224"));
-        var wrongPnr = assertThrows(ResourceNotFoundException.class,
-                () -> orderService.lookup("NHAXE-WRONG", "0901112223"));
-        assertEquals(wrongPnr.getMessage(), wrongPhone.getMessage());
+        var guest = orderService.lookup("nhaxe-test01", null);
+        assertEquals(order.getPnrCode(), guest.pnrCode());
+        assertEquals(OrderStatus.PENDING, guest.status());
+        assertEquals(null, guest.details());
+        assertEquals(null, orderService.lookup("nhaxe-test01", 3L).details());
+        assertEquals(5L, orderService.lookup("nhaxe-test01", 2L).details().getId());
+        assertThrows(ResourceNotFoundException.class, () -> orderService.lookup("NHAXE-WRONG", null));
     }
 
     @Test

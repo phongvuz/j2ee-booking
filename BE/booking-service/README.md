@@ -23,16 +23,16 @@ Chạy kiểm thử bằng `mvn test` tại thư mục này.
 
 Spring Security xác thực `Authorization: Bearer <token>` bằng khóa RS256 từ `BOOKING_JWT_JWKS_URI`. Token cần đúng `BOOKING_JWT_ISSUER`, có hạn và có audience `BOOKING_JWT_AUDIENCE` (mặc định `booking-service`). Với `role=CLIENT`, `sub` là `users.id` của tài khoản tại AuthService. Với `STAFF` hoặc `ADMIN`, `sub` xác định nhân viên xử lý. Trên PowerShell đặt biến theo dạng `$env:BOOKING_JWT_ISSUER = "https://auth.example.com"`.
 
-`OrderController` đọc danh tính từ JWT. `OrderService` lọc lịch sử theo chủ đơn và kiểm tra lại khi xem hoặc hủy. `V3__order_access.sql` cho phép `user_id` rỗng với đơn vãng lai và thêm `processed_by` lưu người xử lý gần nhất. Đơn vãng lai được tra cứu qua PNR và số điện thoại khi khách đăng ký tài khoản sau đó.
+`OrderController` đọc danh tính từ JWT. `OrderService` lọc lịch sử theo chủ đơn và kiểm tra lại khi xem hoặc hủy. `V3__order_access.sql` cho phép `user_id` rỗng với đơn vãng lai và thêm `processed_by` lưu người xử lý gần nhất.
 
-Tra cứu nhận số `0` hoặc `+84` và đối chiếu ở cùng dạng. PNR hoặc số điện thoại sai đều trả `404` với cùng thông báo. Mỗi tiến trình giới hạn 20 lượt theo số điện thoại và 60 lượt theo địa chỉ kết nối trong cửa sổ 60 giây. Khi vượt giới hạn, API trả `429` cùng `Retry-After`.
+Tra cứu theo PNR, không phân biệt chữ hoa và chữ thường. Kết quả công khai gồm mã đặt chỗ và trạng thái vé. Chi tiết đơn chỉ hiển thị cho tài khoản đã đặt vé. Mỗi tiến trình giới hạn 20 lượt theo PNR và 60 lượt theo địa chỉ kết nối trong cửa sổ 60 giây. Khi vượt giới hạn, API trả `429` cùng `Retry-After`.
 
 ## API Order & Booking (`/api/v1/orders`)
 | Method | Đường dẫn | Việc | Ghi chú |
 |---|---|---|---|
 | GET | `/` | Danh sách, lọc `keyword`, `status`, phân trang `page`, `size` | STAFF hoặc ADMIN |
 | GET | `/mine` | Lịch sử của tài khoản đang đăng nhập | CLIENT |
-| GET | `/search?pnr=&phone=` | Tra cứu bằng PNR và số điện thoại | Công khai |
+| GET | `/search?pnr=` | Tra cứu trạng thái theo PNR | Công khai |
 | GET | `/{id}` | Chi tiết đơn | Chủ đơn, STAFF hoặc ADMIN |
 | POST | `/` | Đặt vé (`tripId`, `customerName`, `customerPhone`, `seats`) | Khách vãng lai hoặc phiên hợp lệ |
 | PUT | `/{id}` | Sửa tên, số điện thoại khách | STAFF hoặc ADMIN |
