@@ -32,6 +32,7 @@ public class TicketEmail {
 
     private int attempts;
     private Instant nextAttemptAt;
+    private Instant kafkaRetryAt;
 
     public TicketEmail(Long orderId, String recipient, String pnr, String seatCodes, String messageBody, Instant now) {
         this.orderId = orderId;
@@ -55,6 +56,17 @@ public class TicketEmail {
     public void retry(Instant now) {
         attempts++;
         status = Status.RETRY;
+        kafkaRetryAt = null;
         nextAttemptAt = now.plus(Math.min(attempts, 30), ChronoUnit.MINUTES);
+    }
+
+    public boolean readyForKafka(Instant now) {
+        return status != Status.SENT && !nextAttemptAt.isAfter(now)
+                && (kafkaRetryAt == null || !kafkaRetryAt.isAfter(now));
+    }
+
+    public void published(Instant now) {
+        // Recover even if the notification expires in Kafka before a consumer processes it.
+        kafkaRetryAt = now.plus(10, ChronoUnit.MINUTES);
     }
 }

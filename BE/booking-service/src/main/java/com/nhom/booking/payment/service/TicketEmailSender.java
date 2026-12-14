@@ -28,28 +28,36 @@ public class TicketEmailSender {
     private final TransactionTemplate transaction;
     private final Clock clock;
     private final String from;
+    private final boolean kafkaEnabled;
 
     public TicketEmailSender(TicketEmailRepository emails, JavaMailSender mailSender,
                              PlatformTransactionManager transactionManager, Clock clock,
-                             @Value("${app.mail.from}") String from) {
+                             @Value("${app.mail.from}") String from,
+                             @Value("${app.mail.kafka.enabled}") boolean kafkaEnabled) {
         Assert.hasText(from, "Cần cấu hình địa chỉ gửi email vé.");
         this.emails = emails;
         this.mailSender = mailSender;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
         this.from = from;
+        this.kafkaEnabled = kafkaEnabled;
     }
 
     @Scheduled(fixedDelayString = "${app.mail.poll-ms:30000}")
     public void sendDueEmails() {
+        if (kafkaEnabled) return;
         var unsent = Set.of(TicketEmail.Status.PENDING, TicketEmail.Status.RETRY);
         for (Long id : emails.findDueIds(unsent, clock.instant(), PageRequest.of(0, 20))) {
             try {
-                transaction.executeWithoutResult(result -> sendOne(id));
+                deliver(id);
             } catch (RuntimeException exception) {
                 log.warn("Không cập nhật được email vé của đơn {}", id, exception);
             }
         }
+    }
+
+    public void deliver(long id) {
+        transaction.executeWithoutResult(result -> sendOne(id));
     }
 
     private void sendOne(Long id) {

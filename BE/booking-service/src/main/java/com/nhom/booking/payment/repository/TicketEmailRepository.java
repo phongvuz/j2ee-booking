@@ -19,6 +19,12 @@ public interface TicketEmailRepository extends JpaRepository<TicketEmail, Long> 
     List<Long> findDueIds(@Param("statuses") Set<TicketEmail.Status> statuses,
                           @Param("now") Instant now, Pageable page);
 
+    @Query("""
+            select e.orderId from TicketEmail e where e.status in :statuses and e.nextAttemptAt <= :now
+            and (e.kafkaRetryAt is null or e.kafkaRetryAt <= :now) order by e.nextAttemptAt, e.orderId
+            """)
+    List<Long> findDueKafkaIds(Set<TicketEmail.Status> statuses, Instant now, Pageable page);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from TicketEmail e where e.orderId = :id")
     Optional<TicketEmail> findForUpdate(@Param("id") Long id);
