@@ -1,7 +1,12 @@
-package AuthService.service;
+package AuthService.account.service;
 
-import AuthService.api.AuthDtos;
-import AuthService.user.*;
+import AuthService.account.dto.AuthDtos;
+import AuthService.account.entity.Role;
+import AuthService.account.entity.User;
+import AuthService.account.entity.UserIdentity;
+import AuthService.account.entity.UserStatus;
+import AuthService.account.repository.UserIdentityRepository;
+import AuthService.account.repository.UserRepository;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;

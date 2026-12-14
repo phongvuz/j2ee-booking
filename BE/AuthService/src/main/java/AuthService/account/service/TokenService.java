@@ -1,8 +1,8 @@
-package AuthService.service;
+package AuthService.account.service;
 
-import AuthService.api.AuthDtos;
-import AuthService.user.User;
-import AuthService.user.UserIdentityRepository;
+import AuthService.account.dto.AuthDtos;
+import AuthService.account.entity.User;
+import AuthService.account.repository.UserIdentityRepository;
 import com.nimbusds.jose.jwk.RSAKey;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

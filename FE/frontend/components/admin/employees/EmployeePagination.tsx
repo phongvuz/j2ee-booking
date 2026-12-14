@@ -5,12 +5,14 @@ import { PaginationMeta } from "@/types";
 
 interface EmployeePaginationProps {
   pagination: PaginationMeta;
+  unit: string;
   onPageChange: (page: number) => void;
   onLimitChange: (limit: number) => void;
 }
 
 export function EmployeePagination({
   pagination,
+  unit,
   onPageChange,
   onLimitChange,
 }: EmployeePaginationProps) {
@@ -50,14 +52,17 @@ export function EmployeePagination({
         <span>
           Hiển thị <span className="font-semibold text-gray-900">{start}</span> -{" "}
           <span className="font-semibold text-gray-900">{end}</span> trên{" "}
-          <span className="font-semibold text-gray-900">{total}</span> nhân viên
+          <span className="font-semibold text-gray-900">{total}</span> {unit}
         </span>
 
         <div className="flex items-center gap-1.5 pl-3 border-l border-gray-200">
           <span className="text-xs text-gray-500">Mỗi trang:</span>
           <select
             value={limit}
-            onChange={(e) => onLimitChange(Number(e.target.value))}
+            onChange={(e) => {
+              onPageChange(1);
+              onLimitChange(Number(e.target.value));
+            }}
             className="border border-gray-300 rounded px-2 py-1 text-xs text-gray-700 bg-white focus:outline-none focus:border-brand-primary cursor-pointer"
           >
             <option value={10}>10</option>

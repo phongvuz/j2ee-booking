@@ -94,11 +94,12 @@ export function TripModal({
       params.set("time", queryTime);
       params.set("endsAt", queryEndsAt);
     }
+    if (status === "DEPARTED") params.set("departing", "true");
     if (tripId) params.set("excludeTripId", String(tripId));
     const query = params.size ? `?${params.toString()}` : "";
     const response = await requestJson<{ data: DispatchOptions }>(`/api/admin/dispatch${query}`, { signal });
     return response.data;
-  }, [queryTime, queryEndsAt, tripId]);
+  }, [queryTime, queryEndsAt, tripId, status]);
   const dispatch = useRemoteData<DispatchOptions>(loadDispatch, { buses: [], drivers: [] });
   const locationOptions = mergeTripLocations(locations, [from, to]);
   const statusOptions = mode === "create"

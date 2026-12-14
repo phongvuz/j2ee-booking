@@ -1,4 +1,4 @@
-package AuthService.user;
+package AuthService.account.entity;
 
 import jakarta.persistence.*;
 import java.time.Instant;

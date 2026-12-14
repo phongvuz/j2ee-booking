@@ -155,7 +155,7 @@ export function EmployeeTable({
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <span className="text-[11px] font-mono font-medium bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded">
-                          {employee.id}
+                          {employee.msnv}
                         </span>
                       </div>
                     </div>
@@ -223,11 +223,12 @@ export function EmployeeTable({
 
                     {/* Toggle status / Deactivate / Delete */}
                     <button
-                      aria-label="Xóa hoặc đổi trạng thái nghỉ việc"
+                      disabled={employee.status === "Đã nghỉ việc"}
+                      aria-label="Ghi nhận nghỉ việc"
                       type="button"
                       onClick={() => onDelete(employee)}
                       className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                      title="Xóa hoặc đổi trạng thái nghỉ việc"
+                      title="Ghi nhận nghỉ việc"
                     >
                       <FiTrash2 aria-hidden="true" className="w-4 h-4" />
                     </button>

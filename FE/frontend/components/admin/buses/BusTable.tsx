@@ -70,7 +70,7 @@ export function BusTable({
 
             return (
               <tr key={bus.id} className="hover:bg-gray-50/80 transition-colors">
-                <td className="px-5 py-3.5 font-bold text-gray-900">{bus.id}</td>
+                <td className="px-5 py-3.5 font-bold text-gray-900">{bus.busCode}</td>
                 <td className="px-5 py-3.5">
                   <span className="font-extrabold text-sm text-gray-900 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
                     {bus.plate}

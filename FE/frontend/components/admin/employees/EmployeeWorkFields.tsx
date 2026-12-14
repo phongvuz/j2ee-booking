@@ -2,13 +2,21 @@ import { FaCircle } from "react-icons/fa";
 import { useWatch, type Control, type UseFormRegister, type FieldErrors } from "react-hook-form";
 import type { EmployeeFormValues } from "@/lib/validations/employee";
 
+const roles = ["Tài xế", "Phụ xe", "Văn phòng", "Quản lý", "Điều hành"];
+
+const departments = ["Đội xe", "Phòng vé", "Ban điều hành", "Kế toán", "Kỹ thuật & Bảo dưỡng"];
+
 interface Props {
+  initialRole?: string;
+  initialDepartment?: string;
+  creating: boolean;
+  resigned: boolean;
   register: UseFormRegister<EmployeeFormValues>;
   errors: FieldErrors<EmployeeFormValues>;
   control: Control<EmployeeFormValues>;
 }
 
-export function EmployeeWorkFields({ register, errors, control }: Props) {
+export function EmployeeWorkFields({ register, errors, control, creating, resigned, initialRole, initialDepartment }: Props) {
   const status = useWatch({ control, name: "status" });
   let statusDotClassName = "text-rose-500";
   if (status === "Đang làm việc") {
@@ -31,11 +39,8 @@ export function EmployeeWorkFields({ register, errors, control }: Props) {
             : "border-gray-300 focus:ring-orange-200 focus:border-brand-primary"
             }`}
         >
-          <option value="Tài xế">Tài xế</option>
-          <option value="Phụ xe">Phụ xe</option>
-          <option value="Văn phòng">Văn phòng</option>
-          <option value="Quản lý">Quản lý</option>
-          <option value="Điều hành">Điều hành</option>
+          {initialRole && !roles.includes(initialRole) && <option value={initialRole}>{initialRole}</option>}
+          {roles.map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
         {errors.role && (
           <p className="text-xs text-rose-500 mt-1">{errors.role.message}</p>
@@ -54,11 +59,8 @@ export function EmployeeWorkFields({ register, errors, control }: Props) {
             : "border-gray-300 focus:ring-orange-200 focus:border-brand-primary"
             }`}
         >
-          <option value="Đội xe">Đội xe</option>
-          <option value="Phòng vé">Phòng vé</option>
-          <option value="Ban điều hành">Ban điều hành</option>
-          <option value="Kế toán">Kế toán</option>
-          <option value="Kỹ thuật & Bảo dưỡng">Kỹ thuật & Bảo dưỡng</option>
+          {initialDepartment && !departments.includes(initialDepartment) && <option value={initialDepartment}>{initialDepartment}</option>}
+          {departments.map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
         {errors.department && (
           <p className="text-xs text-rose-500 mt-1">
@@ -81,9 +83,9 @@ export function EmployeeWorkFields({ register, errors, control }: Props) {
             {...register("status")}
             className="w-full pl-8 pr-3.5 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-200 focus:border-brand-primary bg-white transition-colors cursor-pointer"
           >
-            <option value="Đang làm việc">Đang làm việc</option>
-            <option value="Nghỉ phép">Nghỉ phép</option>
-            <option value="Đã nghỉ việc">Đã nghỉ việc</option>
+            {!resigned && <option value="Đang làm việc">Đang làm việc</option>}
+            {!resigned && <option value="Nghỉ phép">Nghỉ phép</option>}
+            {!creating && <option value="Đã nghỉ việc">Đã nghỉ việc</option>}
           </select>
         </div>
         {errors.status && (

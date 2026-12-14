@@ -134,7 +134,7 @@ export default function AdminBusesPage() {
       </div>
 
       {/* Stats Cards */}
-      <BusStats stats={stats} total={pagination.total} />
+      <BusStats stats={stats} />
 
       {/* Error Banner */}
       {error && (
@@ -173,20 +173,25 @@ export default function AdminBusesPage() {
           onEdit={handleOpenEdit}
           onDelete={handleOpenDelete}
           onView={handleOpenDetail}
-          onToggleStatus={(bus) => {
+          onToggleStatus={async (bus) => {
             const nextStatus =
               bus.status === "Đang hoạt động"
                 ? "Bảo dưỡng"
                 : bus.status === "Bảo dưỡng"
                   ? "Ngừng hoạt động"
                   : "Đang hoạt động";
-            changeStatus(bus.id, nextStatus);
+            const result = await changeStatus(bus.id, nextStatus);
+            if (!result.success) {
+              toastError(result.message || "Không thể đổi trạng thái xe.");
+              return;
+            }
             info(`Đã đổi trạng thái xe ${bus.plate} sang ${nextStatus}`);
           }}
         />
 
         {/* Pagination */}
         <EmployeePagination
+          unit="xe"
           pagination={pagination}
           onPageChange={setPage}
           onLimitChange={setLimit}

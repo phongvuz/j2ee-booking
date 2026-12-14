@@ -44,7 +44,7 @@ export function BusDetailModal({
             </div>
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {bus.id}
+                {bus.busCode}
               </span>
               <h2 className="text-xl font-extrabold tracking-tight">{bus.plate}</h2>
               <span

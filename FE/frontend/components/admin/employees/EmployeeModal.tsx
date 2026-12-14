@@ -143,7 +143,8 @@ export function EmployeeModal({
         <form onSubmit={handleSubmit(handleFormSubmit)} className="p-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <EmployeeContactFields register={register} errors={errors} />
-            <EmployeeWorkFields register={register} errors={errors} control={control} />
+            <EmployeeWorkFields initialRole={initialData?.role} initialDepartment={initialData?.department}
+              creating={mode === "create"} resigned={mode === "edit" && initialData?.status === "Đã nghỉ việc"} register={register} errors={errors} control={control} />
           </div>
 
           {/* Địa chỉ */}

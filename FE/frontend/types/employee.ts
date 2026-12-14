@@ -2,6 +2,7 @@ import type { PaginationMeta } from "./common";
 
 export interface Employee {
   id: string;
+  msnv: string;
   name: string;
   email: string;
   phone: string;
