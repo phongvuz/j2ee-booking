@@ -6,7 +6,19 @@ export class ApiError extends Error {
 }
 
 export function getErrorMessage(error: unknown, fallback = "Có lỗi xảy ra. Vui lòng thử lại!") {
-  return error instanceof Error ? error.message : fallback;
+  const message = error instanceof Error ? error.message.trim() || fallback : fallback;
+  const details = error instanceof ApiError ? error.errors?.flatMap((item) => {
+    const detail = typeof item === "string" ? item : item && typeof item === "object" && "message" in item ? item.message : null;
+    return typeof detail === "string" && detail.trim() && !/^[A-Z][A-Z0-9_]+$/.test(detail) && !message.includes(detail) ? [detail] : [];
+  }) : undefined;
+  return [message, ...new Set(details)].join("\n");
+}
+
+export function errorDetails(value: unknown): unknown[] | undefined {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === "object") {
+    return Object.entries(value).map(([field, message]) => ({ path: [field], message }));
+  }
 }
 
 // Chỉ thêm tham số có giá trị; không cần timestamp để tránh cache.
@@ -25,19 +37,25 @@ export async function requestJson<T>(url: string, options: RequestInit = {}): Pr
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, { cache: "no-store", ...options, headers });
+  } catch (error) {
+    if (options.signal?.aborted || error instanceof Error && error.name === "AbortError") throw error;
+    if (error instanceof Error && error.name === "TimeoutError") throw new ApiError("Máy chủ không phản hồi trong thời gian chờ.", 504);
+    if (error instanceof TypeError) throw new ApiError("Không kết nối được máy chủ. Kiểm tra kết nối rồi thử lại.", 503);
+    throw error;
+  }
   let data: T & { success?: boolean; message?: string; errors?: unknown[] };
   try {
     data = await response.json();
-  } catch {
-    throw new ApiError("Máy chủ trả về dữ liệu không hợp lệ. Vui lòng thử lại!", response.status);
+  } catch (error) {
+    if (options.signal?.aborted || error instanceof Error && error.name === "AbortError") throw error;
+    if (error instanceof Error && error.name === "TimeoutError") throw new ApiError("Máy chủ không phản hồi trong thời gian chờ.", 504);
+    throw new ApiError(response.ok ? "Máy chủ trả phản hồi JSON không hợp lệ." : `Máy chủ trả lỗi HTTP ${response.status}.`, response.ok ? 502 : response.status);
   }
   if (!data || !response.ok || data.success === false) {
-    throw new ApiError(data?.message || "Không thể thực hiện yêu cầu. Vui lòng thử lại!", response.status, data?.errors);
+    throw new ApiError(data?.message || (response.ok ? "Máy chủ trả kết quả không hợp lệ." : `Máy chủ trả lỗi HTTP ${response.status}.`), response.status, errorDetails(data?.errors));
   }
   return data;
 }

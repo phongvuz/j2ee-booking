@@ -5,9 +5,10 @@ import { Suspense } from "react";
 import CustomerMenu from "@/components/auth/CustomerMenu";
 import AuthModal from "@/components/auth/AuthModal";
 import { currentSession } from "@/lib/session";
+import { springPageError } from "@/lib/spring";
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
-  const session = await currentSession().catch(() => null);
+  const session = await currentSession().catch(springPageError);
   return (
     <div className="bg-brand-bg text-brand-text flex flex-col min-h-screen font-sans selection:bg-brand-primary selection:text-white">
       {/* Top Header */}
@@ -32,12 +33,13 @@ export default async function ClientLayout({ children }: { children: React.React
             {/* Quick search bar (center) */}
             <div className="hidden lg:flex items-center flex-1 max-w-xs mx-6">
               <form action="/trips" className="relative w-full">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <button type="submit" aria-label="Tìm điểm đến" className="absolute inset-y-0 left-0 w-10 flex items-center justify-center cursor-pointer text-slate-500 hover:text-brand-primary">
                   <FiSearch aria-hidden="true" className="w-4 h-4" />
-                </div>
+                </button>
                 <input
                   type="text"
                   name="to"
+                  aria-label="Điểm đến cần tìm"
                   placeholder="Bạn muốn đi đâu?"
                   className="w-full pl-10 pr-4 py-2 bg-brand-bg border border-[#DEECE5] rounded-full text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:border-brand-primary focus:bg-white transition-all"
                 />
@@ -69,13 +71,14 @@ export default async function ClientLayout({ children }: { children: React.React
             {/* Auth / Profile Area */}
             <div className="flex items-center gap-3">
               <Suspense fallback={<span className="text-xs text-slate-400">Đang tải...</span>}>
-                <CustomerMenu role={session?.user.role} />
+                <CustomerMenu role={typeof session === "string" ? undefined : session?.user.role} />
               </Suspense>
             </div>
           </div>
         </div>
       </header>
 
+      {typeof session === "string" && <p role="alert" className="bg-red-50 px-4 py-2 text-center text-sm text-red-800">Không kiểm tra được phiên đăng nhập. {session}</p>}
       <main className="flex-1">{children}</main>
       <Suspense fallback={null}>
         <AuthModal />

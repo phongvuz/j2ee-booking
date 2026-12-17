@@ -33,10 +33,11 @@ public class PublicTripService {
         this.sales = sales;
     }
 
-    public PageResponse<PublicTripResponse> search(String from, String to, LocalDate date,
+    public PageResponse<PublicTripResponse> search(String from, List<String> destinations, LocalDate date,
             List<String> times, List<String> vehicles, int page, int size) {
         Specification<Trip> filter = bookableNow()
-                .and(TripSpecifications.search(from, to, date, null))
+                .and(TripSpecifications.search(from, null, date, null))
+                .and(PublicTripSpecifications.destinations(destinations))
                 .and(PublicTripSpecifications.timeSlots(times))
                 .and(PublicTripSpecifications.vehicleTypes(vehicles));
         var items = new ArrayList<PublicTripResponse>();

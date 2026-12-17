@@ -8,12 +8,14 @@ import TravelRoadmap from "@/components/home/TravelRoadmap";
 import RouteCard from "@/components/RouteCard";
 import { publicTrips } from "@/lib/booking-api";
 import { buildQuery } from "@/lib/api-client";
+import { springPageError } from "@/lib/spring";
 import { resolveLocationName } from "@/lib/trip-display";
 
 const photos: Record<string, string> = { DLT: "dalat", HAN: "hanoi", NHA: "nhatrang", SGN: "beach" };
 
 export default async function Home() {
-  const trips = await publicTrips({}, 100).catch(() => null);
+  const result = await publicTrips({}, 100).catch(springPageError);
+  const trips = typeof result === "string" ? null : result;
   const routes = new Map<string, NonNullable<typeof trips>["content"][number]>();
   for (const trip of trips?.content ?? []) {
     const key = JSON.stringify([trip.departure, trip.destination]);
@@ -26,6 +28,7 @@ export default async function Home() {
   return <div className="flex flex-col bg-brand-bg">
     <HomeHero />
     <SearchWidget options={options} />
+    {typeof result === "string" && <p role="alert" className="mx-auto mt-4 max-w-5xl px-4 text-center text-sm text-red-700">{result}</p>}
     <FeaturedDestinations />
     <TravelGuides />
     <section id="open-routes" className="border-t border-brand-light bg-white py-16">
@@ -41,8 +44,8 @@ export default async function Home() {
             from={resolveLocationName(trip.departure)} to={resolveLocationName(trip.destination)}
             price={trip.priceVnd} imageUrl={`/images/${photos[trip.destination] ?? "beach"}.jpg`}
             href={`/trips?${buildQuery({ from: trip.departure, to: trip.destination })}`} />)}
-          {routes.size === 0 && <p className="col-span-full rounded-xl border border-brand-border bg-brand-bg p-6">
-            {trips ? "Hiện chưa có chuyến còn ghế đang mở bán." : "Chưa tải được lịch chuyến. Vui lòng thử lại sau."}
+          {trips && routes.size === 0 && <p className="col-span-full rounded-xl border border-brand-border bg-brand-bg p-6">
+            Hiện chưa có chuyến còn ghế đang mở bán.
           </p>}
         </div>
       </div>

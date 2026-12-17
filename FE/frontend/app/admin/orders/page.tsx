@@ -1,4 +1,5 @@
 import { ManagePage, ManageTable, buttonClass, cardClass, inputClass } from "@/components/admin/ManagePage";
+import { withPageErrors } from "@/components/PageError";
 import OperationForm from "@/components/admin/OperationForm";
 import { buildQuery } from "@/lib/api-client";
 import type { SpringOrder } from "@/lib/booking-api";
@@ -20,7 +21,7 @@ function Method({ optional = false }: { optional?: boolean }) {
   </label>;
 }
 
-export default async function OrdersPage({ searchParams }: PageProps<"/admin/orders">) {
+export default withPageErrors("Không tải được danh sách đơn hàng", async function OrdersPage({ searchParams }: PageProps<"/admin/orders">) {
   const { token } = await requireSession("/admin/orders", ["ADMIN", "STAFF"]);
   const query = await searchParams;
   const read = (key: string) => typeof query[key] === "string" ? query[key] : undefined;
@@ -95,4 +96,4 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
       </tr>)}
     </ManageTable>
   </ManagePage>;
-}
+});

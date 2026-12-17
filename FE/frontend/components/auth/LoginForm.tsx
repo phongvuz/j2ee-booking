@@ -3,6 +3,7 @@
 import { FaSpinner } from "react-icons/fa";
 import { FiAlertTriangle } from "react-icons/fi";
 import { useRef, useState } from "react";
+import { ApiError, getErrorMessage, requestJson } from "@/lib/api-client";
 
 export default function LoginForm({ onSuccess, onRegister, variant = "customer" }: {
   onSuccess: (redirectTo: string) => void;
@@ -22,31 +23,25 @@ export default function LoginForm({ onSuccess, onRegister, variant = "customer" 
     if (submitting.current) return;
     setError("");
 
-    if (!identifier.trim() || !password) {
-      setError("Vui lòng nhập đầy đủ thông tin!");
-      return;
-    }
+    if (!identifier.trim()) { setError("Nhập tên tài khoản hoặc email."); return; }
+    if (!password) { setError("Nhập mật khẩu."); return; }
 
     submitting.current = true;
     setIsPending(true);
     let navigationStarted = false;
 
     try {
-      const response = await fetch("/api/auth/login", {
+      const data = await requestJson<{ redirectTo: string }>("/api/auth/login", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier: identifier.trim(), password, audience: variant }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        setError(data.message || "Không thể đăng nhập. Vui lòng thử lại!");
-        return;
-      }
+      if (typeof data.redirectTo !== "string") throw new ApiError("Máy chủ không trả đường dẫn sau khi đăng nhập.", 502);
       onSuccess(data.redirectTo);
       navigationStarted = true;
-    } catch {
-      setError("Không thể kết nối máy chủ. Vui lòng thử lại!");
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       // Keep the form locked until the authenticated destination replaces this page.
       if (!navigationStarted) {
@@ -61,7 +56,7 @@ export default function LoginForm({ onSuccess, onRegister, variant = "customer" 
       {error && (
         <div role="alert" className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl flex items-center gap-2">
           <span><FiAlertTriangle aria-hidden="true" className="inline-block shrink-0 align-middle" /></span>
-          <span>{error}</span>
+          <span className="whitespace-pre-line">{error}</span>
         </div>
       )}
 

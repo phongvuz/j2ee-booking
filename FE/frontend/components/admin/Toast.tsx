@@ -64,7 +64,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const error = useCallback(
     (message: string, title: string = "Có lỗi xảy ra") =>
-      toast({ type: "error", title, message }),
+      toast({ type: "error", title, message, duration: 0 }),
     [toast]
   );
 
@@ -104,6 +104,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           return (
             <div
               key={item.id}
+              role={item.type === "error" ? "alert" : undefined}
               className={`pointer-events-auto flex items-start gap-3 p-4 rounded-xl shadow-lg border backdrop-blur-md transition-all duration-300 animate-in fade-in slide-in-from-top-4 ${toastClassName}`}
             >
               {/* Status Icon */}

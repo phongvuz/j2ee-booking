@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,13 +33,13 @@ public class PublicTripController {
     @GetMapping
     public PageResponse<PublicTripResponse> search(
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to,
+            @RequestParam MultiValueMap<String, String> params,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "") List<String> times,
             @RequestParam(defaultValue = "") List<String> vehicles,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return trips.search(from, to, date, times, vehicles, page, size);
+        return trips.search(from, params.getOrDefault("to", List.of()), date, times, vehicles, page, size);
     }
 
     @GetMapping("/{id}")

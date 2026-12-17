@@ -2,6 +2,7 @@
 
 import { FiAlertTriangle, FiArrowRight } from "react-icons/fi";
 import { useState } from "react";
+import { getErrorMessage } from "@/lib/api-client";
 import type { TripAdminItem } from "@/types/trip";
 
 interface DeleteTripModalProps {
@@ -33,8 +34,8 @@ export function DeleteTripModal({
       } else {
         setError(response.message || "Không thể xóa chuyến xe. Vui lòng thử lại.");
       }
-    } catch {
-      setError("Không thể xóa chuyến xe. Vui lòng thử lại.");
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       // Luôn mở lại nút thao tác, kể cả khi yêu cầu bị lỗi.
       setLoading(false);

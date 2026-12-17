@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.data.jpa.domain.Specification;
 
 public final class PublicTripSpecifications {
@@ -24,6 +25,12 @@ public final class PublicTripSpecifications {
                 cb.or(cb.greaterThan(trip.get("departureDate"), now.toLocalDate()),
                         cb.and(cb.equal(trip.get("departureDate"), now.toLocalDate()),
                                 cb.greaterThan(trip.get("departureTime"), now.toLocalTime()))));
+    }
+
+    public static Specification<Trip> destinations(List<String> destinations) {
+        var names = destinations.stream().map(String::strip).filter(name -> !name.isEmpty())
+                .map(name -> name.toLowerCase(Locale.ROOT)).distinct().toList();
+        return (trip, query, cb) -> names.isEmpty() ? cb.conjunction() : cb.lower(trip.<String>get("destination")).in(names);
     }
 
     public static Specification<Trip> timeSlots(List<String> slots) {

@@ -7,13 +7,16 @@ import { springError } from "@/lib/spring";
 export async function GET(request: NextRequest) {
   const next = safeAuthReturnTo(request.nextUrl.searchParams.get("next")) ?? "/";
   const destination = NextResponse.redirect(new URL(next, appOrigin()), 303);
+  const login = next.startsWith("/admin") ? "/admin/login" : "/login";
+  const loginRedirect = (authError: string) => NextResponse.redirect(new URL(`${login}?${buildQuery({ next, authError })}`, appOrigin()),
+    { status: 303, headers: { "Cache-Control": "no-store" } });
   try {
     if (await currentSession()) return destination;
     const token = request.cookies.get(refreshCookie)?.value;
     if (token) return setSession(destination, await rotateSession(token));
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) return springError(error);
+    if (!(error instanceof ApiError)) return springError(error);
+    if (error.status !== 401) return loginRedirect("session_unavailable");
   }
-  const login = next.startsWith("/admin") ? "/admin/login" : "/login";
-  return clearSession(NextResponse.redirect(new URL(`${login}?${buildQuery({ next })}`, appOrigin()), 303));
+  return clearSession(loginRedirect("session_expired"));
 }

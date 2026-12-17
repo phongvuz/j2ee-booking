@@ -5,7 +5,9 @@ import { positiveInteger } from "@/lib/query-params";
 import { requireSession } from "@/lib/session";
 import { spring, type SpringPage } from "@/lib/spring";
 
-export default async function BookingHistoryPage({ searchParams }: PageProps<"/bookings">) {
+import { withPageErrors } from "@/components/PageError";
+
+export default withPageErrors("Không tải được lịch sử đặt vé", async function BookingHistoryPage({ searchParams }: PageProps<"/bookings">) {
   const query = await searchParams;
   const page = positiveInteger(typeof query.page === "string" ? query.page : "", 1);
   const { token } = await requireSession(`/bookings?page=${page}`, ["CLIENT"]);
@@ -18,4 +20,4 @@ export default async function BookingHistoryPage({ searchParams }: PageProps<"/b
       {page < orders.totalPages && <Link href={`/bookings?page=${page + 1}`}>Trang sau</Link>}
     </nav>
   </>;
-}
+});

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { withPageErrors } from "@/components/PageError";
 import { ManagePage, cardClass } from "@/components/admin/ManagePage";
 import { formatDepartureDate } from "@/lib/trip-search";
 import { formatPrice } from "@/lib/trip-display";
@@ -13,7 +14,7 @@ type Dashboard = {
   systemAlerts: { id: string; title: string; message: string }[];
 };
 
-export default async function DashboardPage() {
+export default withPageErrors("Không tải được bảng điều khiển", async function DashboardPage() {
   const { token } = await requireSession("/admin", ["ADMIN"]);
   const today = formatDepartureDate(new Date());
   const { data: stats } = await spring<{ data: Dashboard }>("employee",
@@ -43,4 +44,4 @@ export default async function DashboardPage() {
       </section>
     </div>
   </ManagePage>;
-}
+});

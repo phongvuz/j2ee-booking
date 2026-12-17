@@ -1,7 +1,7 @@
 import { buildQuery } from "@/lib/api-client";
 import type { PublicTripFilters } from "@/lib/public-trip-search";
 import { spring, type SpringPage } from "@/lib/spring";
-import { resolveLocationName } from "@/lib/trip-display";
+import { locationSearchValues, resolveLocationName } from "@/lib/trip-display";
 
 export type PublicTrip = {
   tripId: number; tripCode: string; departure: string; destination: string;
@@ -19,10 +19,14 @@ export type SpringOrder = {
 };
 
 export function publicTrips(filters: Partial<PublicTripFilters> = {}, size = 20) {
-  return spring<SpringPage<PublicTrip>>("trip", `/api/public/trips?${buildQuery({
-    from: filters.from, to: filters.to, date: filters.date, times: filters.times?.join(","),
+  const query = new URLSearchParams(buildQuery({
+    from: filters.from, date: filters.date, times: filters.times?.join(","),
     vehicles: filters.vehicles?.join(","), page: (filters.page ?? 1) - 1, size,
-  })}`);
+  }));
+  if (filters.to) {
+    for (const value of locationSearchValues(filters.to)) query.append("to", value);
+  }
+  return spring<SpringPage<PublicTrip>>("trip", `/api/public/trips?${query}`);
 }
 
 export function publicTripCard(trip: PublicTrip) {

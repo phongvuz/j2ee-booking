@@ -26,11 +26,9 @@ export function useRemoteData<T>(
 
   useEffect(() => {
     const controller = new AbortController();
-    const request = load(controller.signal);
-
     async function fetchData() {
       try {
-        const data = await request;
+        const data = await load(controller.signal);
 
         // Bỏ qua kết quả cũ nếu người dùng đã đổi bộ lọc hoặc rời trang.
         if (controller.signal.aborted) {

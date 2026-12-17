@@ -14,7 +14,7 @@ import { mergeTripLocations, sameTripLocation } from "@/lib/trip-locations";
 import { fetchBusOptions } from "@/services/clientBusService";
 import { useRemoteData } from "@/hooks/useRemoteData";
 import { tripStatusLabels, tripStatusTransitions } from "@/lib/trip-status";
-import { requestJson } from "@/lib/api-client";
+import { getErrorMessage, requestJson } from "@/lib/api-client";
 
 interface DispatchOptions {
   buses: Array<{ id: string; plate: string; capacity: number; status: string }>;
@@ -158,8 +158,8 @@ export function TripModal({
       } else {
         toastError(response.message || "Vui lòng thử lại.", failureTitle);
       }
-    } catch {
-      toastError("Vui lòng thử lại.", failureTitle);
+    } catch (error) {
+      toastError(getErrorMessage(error), failureTitle);
     } finally {
       setIsSubmitting(false);
     }

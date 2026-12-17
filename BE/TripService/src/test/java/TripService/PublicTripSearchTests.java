@@ -109,7 +109,7 @@ class PublicTripSearchTests {
         trip("D", limo, TODAY.plusDays(1), "07:00", 5, true);
         trip("E", bus("BUS-3", "Ghế ngồi", BusStatus.ACTIVE), TODAY, "08:00", 5, true);
 
-        mvc.perform(get(PUBLIC).param("from", "sgn").param("to", "dlt").param("date", TODAY.toString())
+        mvc.perform(get(PUBLIC).param("from", "sgn").param("to", "Đà Lạt", " dlt ").param("date", TODAY.toString())
                         .param("times", "morning,night").param("vehicles", "limousine", "sleeper")
                         .param("size", "1").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))

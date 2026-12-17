@@ -39,7 +39,7 @@ export const currentSession = cache(async () => {
     const user = await spring<Account>("auth", "/api/auth/me", {}, token);
     return { user, token };
   } catch (error) {
-    if (error instanceof ApiError && [401, 403].includes(error.status ?? 0)) return null;
+    if (error instanceof ApiError && error.status === 401) return null;
     throw error;
   }
 });
@@ -48,10 +48,10 @@ export async function requireSession(next: string, roles?: Role[]) {
   const session = await currentSession();
   if (!session) {
     const route = (await cookies()).has(refreshCookie) ? "/auth/renew" : next.startsWith("/admin") ? "/admin/login" : "/login";
-    redirect(`${route}?${buildQuery({ next })}`);
+    redirect(`${route}?${buildQuery({ next, authError: route === "/auth/renew" ? undefined : "session_required" })}`);
   }
   if (roles && !roles.includes(session.user.role)) {
-    redirect(session.user.role === "STAFF" ? "/admin/orders" : "/");
+    throw new ApiError("Tài khoản của bạn không có quyền truy cập trang này.", 403);
   }
   return session;
 }

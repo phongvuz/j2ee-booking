@@ -138,7 +138,7 @@ export default function AdminBusesPage() {
 
       {/* Error Banner */}
       {error && (
-        <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center justify-between">
+        <div role="alert" className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span><FiAlertTriangle aria-hidden="true" className="inline-block shrink-0 align-middle" /></span>
             <span>{error}</span>
@@ -173,15 +173,16 @@ export default function AdminBusesPage() {
           onEdit={handleOpenEdit}
           onDelete={handleOpenDelete}
           onView={handleOpenDetail}
-          onToggleStatus={(bus) => {
+          onToggleStatus={async (bus) => {
             const nextStatus =
               bus.status === "Đang hoạt động"
                 ? "Bảo dưỡng"
                 : bus.status === "Bảo dưỡng"
                   ? "Ngừng hoạt động"
                   : "Đang hoạt động";
-            changeStatus(bus.id, nextStatus);
-            info(`Đã đổi trạng thái xe ${bus.plate} sang ${nextStatus}`);
+            const result = await changeStatus(bus.id, nextStatus);
+            if (result.success) info(`Đã đổi trạng thái xe ${bus.plate} sang ${nextStatus}`);
+            else toastError(result.message, "Không thể đổi trạng thái xe");
           }}
         />
 

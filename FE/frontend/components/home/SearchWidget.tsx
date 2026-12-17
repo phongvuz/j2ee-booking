@@ -1,10 +1,15 @@
+"use client";
+
+import { useState } from "react";
 import { FiSearch } from "react-icons/fi";
 import type { TripSearchOption } from "@/types";
 import { resolveLocationName } from "@/lib/trip-display";
 
 export default function SearchWidget({ options }: { options: TripSearchOption[] }) {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const origins = [...new Set(options.map((option) => option.from))];
-  const destinations = [...new Set(options.map((option) => option.to))];
+  const destinations = [...new Set(options.filter((option) => !from || option.from === from).map((option) => option.to))];
   return (
     <div className="relative z-30 w-full max-w-5xl mx-auto px-4 -mt-10 lg:-mt-12">
       <form
@@ -20,7 +25,12 @@ export default function SearchWidget({ options }: { options: TripSearchOption[] 
             <select
               id="from-select"
               name="from"
-              defaultValue=""
+              value={from}
+              onChange={(event) => {
+                const origin = event.target.value;
+                setFrom(origin);
+                if (origin && !options.some((option) => option.from === origin && option.to === to)) setTo("");
+              }}
               className="w-full bg-transparent font-bold text-slate-800 text-sm focus:outline-none cursor-pointer py-0.5"
             >
               <option value="">Tất cả điểm đi</option>
@@ -41,7 +51,8 @@ export default function SearchWidget({ options }: { options: TripSearchOption[] 
             <select
               id="to-select"
               name="to"
-              defaultValue=""
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
               className="w-full bg-transparent font-bold text-slate-800 text-sm focus:outline-none cursor-pointer py-0.5"
             >
               <option value="">Tất cả điểm đến</option>

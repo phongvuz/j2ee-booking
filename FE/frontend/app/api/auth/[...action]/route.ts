@@ -6,17 +6,20 @@ import { apiSession, appOrigin, clearSession, cookieOptions, makeVerifier, oauth
 import { spring, springError } from "@/lib/spring";
 
 type Context = RouteContext<"/api/auth/[...action]">;
-const password = z.string().min(1).max(72);
+const password = z.string({ error: "Nhập mật khẩu." }).min(1, "Nhập mật khẩu.").max(72, "Mật khẩu tối đa 72 ký tự.");
 
 export async function GET(request: NextRequest, { params }: Context) {
   try {
     const action = (await params).action.join("/");
     if (action === "providers") return Response.json(await spring("auth", "/api/auth/providers"));
-    if (action !== "google/start") return new Response(null, { status: 404 });
+    if (action !== "google/start") throw new ApiError("Không tìm thấy chức năng xác thực này.", 404);
     const next = safeAuthReturnTo(request.nextUrl.searchParams.get("next")) ?? "/";
-    const providers = await spring<{ google: boolean }>("auth", "/api/auth/providers").catch(() => null);
+    const providers = await spring<{ google: boolean }>("auth", "/api/auth/providers").catch((error) => {
+      if (!(error instanceof ApiError)) throw error;
+      return null;
+    });
     if (!providers?.google) {
-      const query = buildQuery({ auth: "login", authError: "unavailable", next });
+      const query = buildQuery({ auth: "login", authError: providers ? "unavailable" : "google_unavailable", next });
       return NextResponse.redirect(new URL(`/?${query}`, appOrigin()), { headers: { "Cache-Control": "no-store" } });
     }
     const { verifier, challenge } = makeVerifier();
@@ -49,11 +52,17 @@ export async function POST(request: NextRequest, { params }: Context) {
       response.headers.set("Cache-Control", "no-store");
       return response;
     }
-    if (action !== "login" && action !== "register") return new Response(null, { status: 404 });
+    if (action !== "login" && action !== "register") throw new ApiError("Không tìm thấy chức năng xác thực này.", 404);
     const parsed = action === "login"
-      ? z.object({ identifier: z.string().trim().min(1).max(254), password, audience: z.enum(["admin", "customer"]).optional() }).safeParse(body)
-      : z.object({ username: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,49}$/), email: z.email(), fullName: z.string().trim().min(1).max(150), password }).safeParse(body);
-    if (!parsed.success) throw new ApiError("Kiểm tra thông tin tài khoản và mật khẩu.", 400);
+      ? z.object({ identifier: z.string({ error: "Nhập tên tài khoản hoặc email." }).trim().min(1, "Nhập tên tài khoản hoặc email.").max(254, "Tên tài khoản hoặc email tối đa 254 ký tự."),
+        password, audience: z.enum(["admin", "customer"], "Khu vực đăng nhập không hợp lệ.").optional() }).safeParse(body)
+      : z.object({
+        username: z.string({ error: "Nhập tên tài khoản." }).regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,49}$/, "Tên tài khoản cần 3–50 ký tự, bắt đầu bằng chữ hoặc số. Dùng chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang."),
+        email: z.email("Email không hợp lệ."),
+        fullName: z.string({ error: "Nhập họ tên." }).trim().min(1, "Nhập họ tên.").max(150, "Họ tên tối đa 150 ký tự."),
+        password,
+      }).safeParse(body);
+    if (!parsed.success) throw new ApiError("Thông tin tài khoản không hợp lệ.", 400, parsed.error.issues);
     const data = parsed.data;
     const input = "identifier" in data ? { username: data.identifier, password: data.password } : data;
     const tokens = await spring<Tokens>("auth", `/api/auth/${action}`, { method: "POST", body: JSON.stringify(input) });

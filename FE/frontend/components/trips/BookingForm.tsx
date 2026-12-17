@@ -67,7 +67,7 @@ export default function BookingForm({
       </div>
 
       {errorMessage && (
-        <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-md text-sm">
+        <div role="alert" className="mb-4 whitespace-pre-line p-3 bg-red-50 border border-red-200 text-red-700 rounded-md text-sm">
           {errorMessage}
         </div>
       )}

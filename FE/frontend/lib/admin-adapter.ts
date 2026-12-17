@@ -70,7 +70,7 @@ async function read<T>(request: Request, schema: z.ZodType<T>) {
   const input = schema.safeParse(await request.json().catch(() => null), {
     error: (issue) => fieldErrors[String(issue.path?.[0])] ?? "Dữ liệu gửi lên không đúng định dạng.",
   });
-  if (!input.success) throw new ApiError(input.error.issues[0]?.message || "Dữ liệu không hợp lệ.", 400);
+  if (!input.success) throw new ApiError("Dữ liệu quản trị không hợp lệ.", 400, input.error.issues);
   return input.data;
 }
 

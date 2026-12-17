@@ -6,11 +6,11 @@ import { currentSession, refreshCookie, rotateSession, setSession, type Tokens }
 import { spring, springError } from "@/lib/spring";
 
 const input = z.object({
-  tripId: z.number().int().positive().max(2147483647),
-  seats: z.array(z.string().regex(/^[12][ABC][1-9][0-9]?$/)).min(1).max(5),
-  fullName: z.string().trim().min(1).max(150),
-  phone: z.string().trim().regex(/^(0|\+84)[0-9]{9}$/),
-  email: z.email().max(254),
+  tripId: z.number({ error: "ID chuyến phải là số nguyên dương hợp lệ." }).int().min(1).max(2147483647),
+  seats: z.array(z.string().regex(/^[12][ABC][1-9][0-9]?$/, "Mã ghế không đúng định dạng, ví dụ 1A1.")).min(1, "Chọn ít nhất một ghế.").max(5, "Mỗi lượt đặt tối đa 5 ghế."),
+  fullName: z.string({ error: "Nhập họ tên hành khách." }).trim().min(1, "Nhập họ tên hành khách.").max(150, "Họ tên tối đa 150 ký tự."),
+  phone: z.string({ error: "Nhập số điện thoại." }).trim().regex(/^(0|\+84)[0-9]{9}$/, "Số điện thoại phải bắt đầu bằng 0 hoặc +84, theo sau là 9 chữ số."),
+  email: z.email("Email nhận vé không hợp lệ.").max(254, "Email tối đa 254 ký tự."),
   asGuest: z.boolean().optional(),
 });
 
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   let renewed: Tokens | undefined;
   try {
     const fields = input.safeParse(await request.json().catch(() => null));
-    if (!fields.success) throw new ApiError("Kiểm tra ghế và thông tin hành khách.", 400);
+    if (!fields.success) throw new ApiError("Thông tin đặt vé không hợp lệ.", 400, fields.error.issues);
     const { tripId, seats, fullName, phone, email, asGuest } = fields.data;
     const holdOwnerToken = request.cookies.get(`nomad_hold_${tripId}`)?.value;
     if (!holdOwnerToken) throw new ApiError("Vui lòng chọn ghế trước khi đặt.", 409);

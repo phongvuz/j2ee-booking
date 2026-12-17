@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { safeAuthReturnTo } from "@/lib/auth-navigation";
+import { authErrorMessage, safeAuthReturnTo } from "@/lib/auth-navigation";
 
 export const metadata = {
   title: "Đăng nhập | Nhà xe Sài Gòn",
@@ -7,12 +7,14 @@ export const metadata = {
 };
 
 export default async function LoginPage({ searchParams }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; authError?: string }>;
 }) {
-  const { next } = await searchParams;
+  const { next, authError } = await searchParams;
   const returnTo = safeAuthReturnTo(typeof next === "string" ? next : null);
-  if (returnTo === "/admin" || returnTo?.startsWith("/admin/")) redirect(`/admin/login?next=${encodeURIComponent(returnTo)}`);
-  const params = new URLSearchParams({ auth: "login" });
+  const admin = returnTo === "/admin" || returnTo?.startsWith("/admin/");
+  const params = new URLSearchParams();
   if (returnTo) params.set("next", returnTo);
-  redirect(`/?${params}`);
+  if (authError && authErrorMessage(authError)) params.set("authError", authError);
+  if (!admin) params.set("auth", "login");
+  redirect(`${admin ? "/admin/login" : "/"}?${params}`);
 }

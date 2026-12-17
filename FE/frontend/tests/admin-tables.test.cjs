@@ -4,6 +4,27 @@ const { Children, createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { load } = require("./load-ts.cjs");
 
+test("customer and admin pages display the service that prevented loading", async ({ mock }) => {
+  mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+  });
+  for (const [file, title, service] of [
+    ["admin/page.tsx", "bảng điều khiển", "nhân sự"],
+    ["admin/users/page.tsx", "danh sách tài khoản", "đăng nhập"],
+    ["admin/orders/page.tsx", "danh sách đơn hàng", "đặt vé"],
+    ["admin/payments/page.tsx", "dữ liệu thu và hoàn tiền", "đặt vé"],
+    ["(client)/bookings/page.tsx", "lịch sử đặt vé", "đặt vé"],
+    ["(client)/profile/page.tsx", "hồ sơ tài khoản", "đăng nhập"],
+  ]) {
+    const { default: Page } = load(`app/${file}`, {
+      "@/lib/session": { requireSession: async () => ({ token: "test", user: { role: "CLIENT" } }) },
+    });
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+    assert.ok(html.includes(`Không tải được ${title}`), file);
+    assert.ok(html.includes(`Không kết nối được dịch vụ ${service} (kết nối bị từ chối).`), file);
+  }
+});
+
 test("management pages render rows and preserve their operations and filtered pagination", async () => {
   const cases = [
     ["orders", { status: "PENDING" }, { id: 1, pnrCode: "PNR-TEST", customerName: "Khách thử", departure: "SGN",

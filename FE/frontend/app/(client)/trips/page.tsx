@@ -2,9 +2,11 @@ import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
 import type { TripSearchParams } from "@/types";
 import { resolveLocationName } from "@/lib/trip-display";
 import Link from "next/link";
+import ErrorScreen from "@/components/ErrorScreen";
 import TripListWithFilter from "@/components/trips/TripFilter";
 import { parsePublicTripFilters } from "@/lib/public-trip-search";
 import { publicTripCard, publicTrips } from "@/lib/booking-api";
+import { springPageError } from "@/lib/spring";
 
 
 export default async function TripsPage({
@@ -13,7 +15,8 @@ export default async function TripsPage({
   searchParams: Promise<TripSearchParams>;
 }) {
   const filters = parsePublicTripFilters(await searchParams);
-  const trips = await publicTrips(filters);
+  const trips = await publicTrips(filters).catch(springPageError);
+  if (typeof trips === "string") return <ErrorScreen title="Không tải được kết quả tìm chuyến" message={trips} />;
   const fromQuery = filters.from;
   const toQuery = filters.to;
 
@@ -49,6 +52,9 @@ export default async function TripsPage({
         </div>
 
         <TripListWithFilter initialTrips={trips.content.map(publicTripCard)} filters={filters}
+          emptyMessage={trips.totalElements === 0 && (filters.from || filters.to || filters.date) && !filters.times.length && !filters.vehicles.length
+            ? "Không có chuyến xe còn chỗ theo tuyến hoặc ngày đã chọn. Hãy đổi tuyến hoặc ngày đi."
+            : undefined}
           pagination={{ page: trips.page + 1, limit: trips.size, total: trips.totalElements, totalPages: trips.totalPages }} />
       </div>
     </div>

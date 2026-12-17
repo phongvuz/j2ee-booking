@@ -3,7 +3,9 @@ import GoogleLinkForm from "@/components/auth/GoogleLinkForm";
 import { requireSession } from "@/lib/session";
 import { spring } from "@/lib/spring";
 
-export default async function ProfilePage() {
+import { withPageErrors } from "@/components/PageError";
+
+export default withPageErrors("Không tải được hồ sơ tài khoản", async function ProfilePage() {
   const { user } = await requireSession("/profile");
   const providers = await spring<{ google: boolean }>("auth", "/api/auth/providers");
   return <div className="mx-auto max-w-2xl px-4 py-10">
@@ -20,4 +22,4 @@ export default async function ProfilePage() {
       {user.role === "CLIENT" && <Link href="/bookings" className="font-semibold text-brand-primary">Lịch sử đặt vé</Link>}
     </section>
   </div>;
-}
+});

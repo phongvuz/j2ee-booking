@@ -22,6 +22,7 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [availabilityError, setAvailabilityError] = useState("");
   const [canBookAsGuest, setCanBookAsGuest] = useState(false);
   const [connected, setConnected] = useState(false);
   const [created, setCreated] = useState<Created | null>(null);
@@ -33,10 +34,15 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
     try {
       const snapshot = await requestJson<{ data: SeatState[] }>(path, { signal });
       if (version !== revision.current || signal?.aborted) return;
+      if (!Array.isArray(snapshot.data)) throw new ApiError("Máy chủ trả sơ đồ ghế không hợp lệ.", 502);
       setAvailability(snapshot.data);
+      setAvailabilityError("");
       setConnected(true);
-    } catch {
-      if (version === revision.current && !signal?.aborted) setConnected(false);
+    } catch (error) {
+      if (version === revision.current && !signal?.aborted) {
+        setAvailabilityError(getErrorMessage(error));
+        setConnected(false);
+      }
     }
   }
 
@@ -110,6 +116,7 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
 
   return <div className="flex flex-col gap-8 md:flex-row">
     <div className="md:w-7/12">
+      {availabilityError && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">Không cập nhật được tình trạng ghế. {availabilityError}</p>}
       <SeatMap seats={seats} selectedSeats={selectedSeats} remoteSeatNumbers={heldByOthers}
         isRealtimeEnabled isSubmitting={busy || !connected} onToggleSeat={(seat) => void toggle(seat)} />
     </div>

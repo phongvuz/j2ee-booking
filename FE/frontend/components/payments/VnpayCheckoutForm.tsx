@@ -49,7 +49,7 @@ export default function VnpayCheckoutForm({ defaults }: { defaults?: { pnr?: str
           aria-describedby="vnpay-email-note" className={inputClass} />
       </label>
       <p id="vnpay-email-note" className="text-sm text-slate-600">Có thể bỏ trống nếu đơn đã có email.</p>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="whitespace-pre-line text-sm text-red-700">{error}</p>}
       <button type="submit" className="w-full rounded-lg bg-brand-primary px-4 py-3 font-semibold text-white hover:bg-brand-dark disabled:opacity-60">
         {pending ? "Đang mở VNPay…" : "Thanh toán ngay"}
       </button>

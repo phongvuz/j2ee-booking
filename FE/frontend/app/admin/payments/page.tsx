@@ -1,4 +1,5 @@
 import { ManagePage, ManageTable, buttonClass, inputClass } from "@/components/admin/ManagePage";
+import { withPageErrors } from "@/components/PageError";
 import OperationForm from "@/components/admin/OperationForm";
 import { buildQuery } from "@/lib/api-client";
 import { paymentMethodLabels } from "@/lib/booking-money";
@@ -12,7 +13,7 @@ type Receipt = { id: string; pnr: string; method: string | null; status: keyof t
 const labels = { PAID: "Đã thu", REVIEW: "Cần đối soát", REFUNDED: "Đã hoàn" };
 const statusClass = { PAID: "bg-emerald-100 text-emerald-800", REVIEW: "bg-amber-100 text-amber-800", REFUNDED: "bg-blue-100 text-blue-800" };
 
-export default async function PaymentsPage({ searchParams }: PageProps<"/admin/payments">) {
+export default withPageErrors("Không tải được dữ liệu thu và hoàn tiền", async function PaymentsPage({ searchParams }: PageProps<"/admin/payments">) {
   const { token } = await requireSession("/admin/payments", ["ADMIN", "STAFF"]);
   const query = await searchParams;
   const status = typeof query.status === "string" && Object.hasOwn(labels, query.status) ? query.status : "";
@@ -51,4 +52,4 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
       })}
     </ManageTable>
   </ManagePage>;
-}
+});

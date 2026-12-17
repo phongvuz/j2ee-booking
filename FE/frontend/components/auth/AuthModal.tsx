@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { FcGoogle } from "react-icons/fc";
 import { FiNavigation, FiX } from "react-icons/fi";
-import { authModalUrl, safeAuthReturnTo, type AuthMode } from "@/lib/auth-navigation";
+import { authErrorMessage, authModalUrl, safeAuthReturnTo, type AuthMode } from "@/lib/auth-navigation";
 import LoginForm from "./LoginForm";
 import RegisterForm from "./RegisterForm";
 
@@ -109,9 +109,7 @@ export default function AuthModal() {
   return <AuthDialog
     key={mode}
     googleUrl={`/api/auth/google/start?next=${encodeURIComponent(next)}`}
-    authError={oauthError === "account_link_required" ? "Email đã có tài khoản. Hãy đăng nhập bằng mật khẩu rồi liên kết Google trong Hồ sơ."
-      : oauthError === "unavailable" ? "Đăng nhập Google hiện chưa khả dụng. Vui lòng thử lại sau."
-      : oauthError ? "Không thể đăng nhập Google. Vui lòng thử lại." : undefined}
+    authError={authErrorMessage(oauthError)}
     mode={mode}
     onClose={() => window.history.replaceState(null, "", cleanUrl())}
     onSwitch={(nextMode) => window.history.replaceState(null, "", `${authModalUrl(pathname, searchParams.toString(), nextMode)}${window.location.hash}`)}

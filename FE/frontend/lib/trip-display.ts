@@ -30,6 +30,14 @@ export function resolveLocationName(codeOrName?: string): string {
   return STATION_NAMES[upper] || codeOrName.trim();
 }
 
+export function locationSearchValues(value: string): string[] {
+  const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
+  const query = normalize(value);
+  const stations = Object.entries(STATION_NAMES);
+  const name = stations.find(([code, label]) => normalize(code) === query || normalize(label) === query)?.[1];
+  return name ? [...new Set([value, name, ...stations.filter(([, label]) => label === name).map(([code]) => code)])] : [value];
+}
+
 export function formatPrice(price: number): string {
   return price.toLocaleString("vi-VN") + "đ";
 }

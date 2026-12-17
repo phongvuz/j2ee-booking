@@ -157,7 +157,7 @@ function AdminEmployeesContent() {
 
       {/* Error Banner if any */}
       {error && (
-        <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm flex items-center justify-between">
+        <div role="alert" className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-lg"><FiAlertTriangle aria-hidden="true" className="inline-block shrink-0 align-middle" /></span>
             <span>{error}</span>

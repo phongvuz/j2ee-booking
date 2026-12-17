@@ -2,7 +2,7 @@
 
 
 import { FiAlertTriangle, FiPlus } from "react-icons/fi";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useToast } from "@/components/admin/Toast";
 import { useTrips } from "@/hooks/useTrips";
 import { TripTable } from "@/components/admin/trips/TripTable";
@@ -15,7 +15,16 @@ import { EmployeePagination } from "@/components/admin/employees/EmployeePaginat
 import { TripAdminItem } from "@/types/trip";
 import { TripFormValues } from "@/lib/validations/trip";
 import { mergeTripLocations } from "@/lib/trip-locations";
-import { requestJson } from "@/lib/api-client";
+import { ApiError, requestJson } from "@/lib/api-client";
+import { useRemoteData } from "@/hooks/useRemoteData";
+
+async function loadLocations(signal: AbortSignal) {
+  const { data } = await requestJson<{ data: string[] }>("/api/trips/locations", { signal });
+  if (!Array.isArray(data) || data.some((value) => typeof value !== "string")) {
+    throw new ApiError("Máy chủ trả danh sách địa điểm không hợp lệ.", 502);
+  }
+  return mergeTripLocations(data);
+}
 
 export default function AdminTripsPage() {
   const {
@@ -39,18 +48,7 @@ export default function AdminTripsPage() {
   } = useTrips();
 
   const { success, error: toastError } = useToast();
-  const [locations, setLocations] = useState<string[]>(() => mergeTripLocations());
-  useEffect(() => {
-    const controller = new AbortController();
-    void requestJson<{ data: string[] }>("/api/trips/locations", { signal: controller.signal })
-      .then(({ data }) => {
-        if (Array.isArray(data) && data.every((value) => typeof value === "string")) {
-          setLocations(mergeTripLocations(data));
-        }
-      })
-      .catch(() => { /* Defaults and the trip's current route remain selectable. */ });
-    return () => controller.abort();
-  }, []);
+  const { data: locations, error: locationError, refresh: reloadLocations } = useRemoteData(loadLocations, mergeTripLocations());
 
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
@@ -115,6 +113,10 @@ export default function AdminTripsPage() {
 
   return (
     <div className="pb-12">
+      {locationError && <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+        Không tải được danh sách địa điểm. {locationError}{" "}
+        <button type="button" onClick={reloadLocations} className="font-semibold underline">Thử lại</button>
+      </div>}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
@@ -143,7 +145,7 @@ export default function AdminTripsPage() {
 
       {/* Error Banner */}
       {error && (
-        <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center justify-between">
+        <div role="alert" className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span>
               <FiAlertTriangle

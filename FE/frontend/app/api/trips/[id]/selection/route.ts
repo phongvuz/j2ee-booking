@@ -7,7 +7,10 @@ import { cookieOptions } from "@/lib/session";
 import { spring, springError } from "@/lib/spring";
 
 type Context = RouteContext<"/api/trips/[id]/selection">;
-const input = z.object({ seat: z.string().regex(/^[12][ABC][1-9][0-9]?$/), selected: z.boolean() });
+const input = z.object({
+  seat: z.string({ error: "Thiếu mã ghế." }).regex(/^[12][ABC][1-9][0-9]?$/, "Mã ghế không đúng định dạng, ví dụ 1A1."),
+  selected: z.boolean({ error: "Thiếu trạng thái chọn hoặc bỏ chọn ghế." }),
+});
 
 async function tripId(params: Context["params"]) {
   const { id } = await params;
@@ -28,7 +31,7 @@ export async function POST(request: NextRequest, { params }: Context) {
   try {
     const id = await tripId(params);
     const fields = input.safeParse(await request.json().catch(() => null));
-    if (!fields.success) throw new ApiError("Ghế không hợp lệ.", 400);
+    if (!fields.success) throw new ApiError("Thông tin chọn ghế không hợp lệ.", 400, fields.error.issues);
     const { seat, selected } = fields.data;
     const name = `nomad_hold_${id}`;
     const priorOwner = request.cookies.get(name)?.value;

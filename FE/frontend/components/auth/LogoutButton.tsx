@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { getErrorMessage, requestJson } from "@/lib/api-client";
 
 type LogoutButtonProps = {
   className?: string;
@@ -22,11 +23,10 @@ export default function LogoutButton({
     setPending(true);
     setError("");
     try {
-      const response = await fetch(`/api/auth/logout?audience=${audience}`, { method: "POST", credentials: "same-origin" });
-      if (!response.ok) throw new Error();
+      await requestJson(`/api/auth/logout?audience=${audience}`, { method: "POST", credentials: "same-origin" });
       window.location.replace(redirectTo);
-    } catch {
-      setError("Không thể đăng xuất. Vui lòng thử lại!");
+    } catch (error) {
+      setError(getErrorMessage(error));
       submitting.current = false;
       setPending(false);
     }

@@ -1,4 +1,5 @@
 import { ManagePage, ManageTable, inputClass } from "@/components/admin/ManagePage";
+import { withPageErrors } from "@/components/PageError";
 import OperationForm from "@/components/admin/OperationForm";
 import { positiveInteger, tablePageSize } from "@/lib/query-params";
 import { requireSession, type Account } from "@/lib/session";
@@ -6,7 +7,7 @@ import { spring, type SpringPage } from "@/lib/spring";
 
 const roleLabels = { ADMIN: "Quản trị viên", CLIENT: "Khách hàng", STAFF: "Nhân viên bán vé" };
 
-export default async function AdminUsersPage({ searchParams }: PageProps<"/admin/users">) {
+export default withPageErrors("Không tải được danh sách tài khoản", async function AdminUsersPage({ searchParams }: PageProps<"/admin/users">) {
   const { token } = await requireSession("/admin/users", ["ADMIN"]);
   const query = await searchParams;
   const page = positiveInteger(query.page, 1, 100000);
@@ -39,4 +40,4 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
       </tr>)}
     </ManageTable>
   </ManagePage>;
-}
+});
