@@ -1,3 +1,3 @@
-package AuthService.user;
+package AuthService.account.entity;
 
 public enum UserStatus { ACTIVE, BLOCKED }

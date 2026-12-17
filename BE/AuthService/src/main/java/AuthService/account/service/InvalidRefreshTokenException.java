@@ -1,4 +1,4 @@
-package AuthService.service;
+package AuthService.account.service;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;

@@ -1,6 +1,6 @@
 package AuthService.config;
 
-import AuthService.google.GoogleLoginHandler;
+import AuthService.account.google.GoogleLoginHandler;
 import com.nimbusds.jose.jwk.RSAKey;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;

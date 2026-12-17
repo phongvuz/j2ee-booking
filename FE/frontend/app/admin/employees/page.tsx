@@ -32,7 +32,6 @@ function AdminEmployeesContent() {
     refresh,
     createEmployee,
     updateEmployee,
-    deleteEmployee,
     changeStatus,
   } = useEmployees();
 
@@ -94,18 +93,6 @@ function AdminEmployeesContent() {
       return { success: false, message: response.message };
     }
     return { success: false };
-  }
-
-  // Handle Confirm Permanent Delete
-  async function handleConfirmDelete(id: string) {
-    const response = await deleteEmployee(id);
-    if (response.success) {
-      success(response.message || "Đã xóa nhân viên thành công!", "Đã xóa");
-      return { success: true };
-    }
-
-    toastError(response.message || "Không thể xóa nhân viên", "Lỗi xóa");
-    return { success: false, message: response.message };
   }
 
   // Handle Confirm Deactivate
@@ -197,6 +184,7 @@ function AdminEmployeesContent() {
 
         {/* Pagination Toolbar */}
         <EmployeePagination
+          itemLabel="nhân viên"
           pagination={pagination}
           onPageChange={setPage}
           onLimitChange={setLimit}
@@ -217,7 +205,6 @@ function AdminEmployeesContent() {
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         employee={selectedEmployee}
-        onConfirmDelete={handleConfirmDelete}
         onConfirmDeactivate={handleConfirmDeactivate}
       />
 

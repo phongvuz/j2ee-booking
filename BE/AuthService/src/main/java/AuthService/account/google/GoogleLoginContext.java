@@ -1,4 +1,4 @@
-package AuthService.google;
+package AuthService.account.google;
 
 import java.io.Serializable;
 

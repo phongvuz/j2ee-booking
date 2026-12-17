@@ -3,6 +3,7 @@ import type { TripStatus } from "@/lib/trip-status";
 
 export interface Employee {
   id: string;
+  msnv: string;
   name: string;
   email: string;
   phone: string;

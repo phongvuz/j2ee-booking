@@ -192,6 +192,7 @@ export default function AdminTripsPage() {
 
         {/* Pagination */}
         <EmployeePagination
+          itemLabel="chuyến"
           pagination={pagination}
           onPageChange={setPage}
           onLimitChange={setLimit}

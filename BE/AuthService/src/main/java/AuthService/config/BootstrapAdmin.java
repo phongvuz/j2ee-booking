@@ -1,7 +1,9 @@
 package AuthService.config;
 
-import AuthService.service.AuthService;
-import AuthService.user.*;
+import AuthService.account.entity.Role;
+import AuthService.account.entity.User;
+import AuthService.account.repository.UserRepository;
+import AuthService.account.service.AuthService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;

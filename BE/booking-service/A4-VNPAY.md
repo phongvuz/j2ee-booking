@@ -80,6 +80,27 @@ Nhân viên dùng `GET /api/v1/payments/ledger` để xem biên nhận. Với kh
 
 Giao dịch chốt đơn lưu email dạng `PENDING` cùng biên nhận. Tác vụ SMTP chỉ thấy email đã commit, khóa bản ghi khi gửi và đổi thành `SENT` hoặc `RETRY`. SMTP có thể gửi lặp nếu tiến trình mất kết nối sau khi máy chủ đã nhận thư nhưng trước khi lưu `SENT`.
 
+### Gửi email vé qua Kafka
+
+Booking dùng bảng `ticket_emails` làm outbox cho cả thanh toán VNPay và thu tiền tại quầy khi đơn có email. Sau khi giao dịch thanh toán commit, Booking phát mã đơn làm cả key và value (chuỗi) lên topic `booking.ticket-email.v1`. Nhóm consumer `booking-ticket-mailer-v1` lấy nội dung thư từ PostgreSQL rồi gửi qua SMTP. Địa chỉ email và nội dung vé ở trong database.
+
+Khi Kafka chưa xác nhận ghi, bản ghi vẫn chờ lần phát tiếp theo. Nếu đã phát mà sau 10 phút thư vẫn chưa được xử lý, Booking có thể phát lại. Consumer khóa bản ghi theo mã đơn và bỏ qua thư đã `SENT`. Khi SMTP lỗi, Booking ghi `RETRY` và lên lịch thử lại sau 1 đến 30 phút tùy số lần gửi.
+
+Để chạy trên máy phát triển, đặt `BOOKING_KAFKA_ENABLED=true`, `BOOKING_MAIL_ENABLED=true` và điền cấu hình SMTP trong `BE/.env`. Từ gốc repo chạy:
+
+```powershell
+docker compose --env-file BE/.env -f BE/compose.yaml up -d --build
+```
+
+Compose dùng một broker Kafka cho phát triển. Booking kết nối qua `kafka:29092`; công cụ trên máy host dùng `localhost:9092` (hoặc cổng `KAFKA_PORT`). Khi chạy Booking bằng Maven, đặt `KAFKA_BOOTSTRAP_SERVERS` trỏ tới broker. Đặt `BOOKING_KAFKA_ENABLED=false` để dùng tác vụ gửi SMTP trực tiếp. `BOOKING_MAIL_ENABLED=false` giữ thư chờ trong database.
+
+**Kiểm thử tích hợp** yêu cầu Java, Maven, Node.js, PostgreSQL và JAR của bốn service trong thư mục `target` tương ứng. Có thể tạo các JAR lần đầu bằng `node BE/tests/integration.cjs`. Từ gốc repo, chạy hai lệnh sau để đóng gói Booking mới và chạy luồng Kafka trên broker KRaft, database và SMTP thử riêng:
+
+```powershell
+mvn -f BE/booking-service/pom.xml clean package
+mvn -f BE/booking-service/pom.xml "-Dtest=TicketEmailKafkaIT" test
+```
+
 Chạy kiểm thử từ thư mục service.
 
 ```powershell

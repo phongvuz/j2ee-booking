@@ -20,7 +20,7 @@ const arrowClass = "inline-flex items-center gap-1 rounded border border-gray-30
 
 export function EmployeePagination({
   pagination,
-  itemLabel = "nhân viên",
+  itemLabel = "bản ghi",
   route,
   onPageChange,
   onLimitChange,
@@ -82,7 +82,10 @@ export function EmployeePagination({
             onChange={(event) => {
               const size = Number(event.target.value);
               if (route) router.push(pageHref(1, size));
-              else onLimitChange?.(size);
+              else {
+                onPageChange(1);
+                onLimitChange(size);
+              }
             }}
             className="border border-gray-300 rounded px-2 py-1 text-xs text-gray-700 bg-white focus:outline-none focus:border-brand-primary cursor-pointer"
           >

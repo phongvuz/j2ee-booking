@@ -237,7 +237,10 @@ quyền chủ đơn và toàn bộ OAuth callback/link/exchange với OIDC provi
 Các ca Google lỗi kiểm chữ ký, issuer, audience, hạn, nonce, state, verifier và code dùng lại.
 Google thật cần credentials của dự án; bộ test tự động không đăng nhập tài khoản Google cá nhân.
 
-Đọc code: `AuthController` → `AuthService`/`GoogleAccountService` → repository.
+Trong package `account`, bắt đầu ở `controller/AuthController` cho đăng nhập,
+`controller/AdminAccountController` cho quản trị hoặc `controller/InternalAccountController`
+cho API nội bộ. Các controller gọi nghiệp vụ trong `service`. Entity JPA nằm trong
+`entity`, truy vấn người dùng nằm trong `repository` và kiểu dữ liệu HTTP nằm trong `dto`.
 `TokenService` phát JWT/lưu hash refresh, `AuthCodeService` quản lý mã một lần,
 `SecurityConfig` đặt quyền cho endpoint, `GoogleLoginHandler` xử lý kết quả OAuth.
 

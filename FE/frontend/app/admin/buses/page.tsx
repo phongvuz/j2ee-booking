@@ -134,11 +134,11 @@ export default function AdminBusesPage() {
       </div>
 
       {/* Stats Cards */}
-      <BusStats stats={stats} total={pagination.total} />
+      <BusStats stats={stats} />
 
       {/* Error Banner */}
       {error && (
-        <div role="alert" className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center justify-between">
+        <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span><FiAlertTriangle aria-hidden="true" className="inline-block shrink-0 align-middle" /></span>
             <span>{error}</span>
@@ -181,13 +181,17 @@ export default function AdminBusesPage() {
                   ? "Ngừng hoạt động"
                   : "Đang hoạt động";
             const result = await changeStatus(bus.id, nextStatus);
-            if (result.success) info(`Đã đổi trạng thái xe ${bus.plate} sang ${nextStatus}`);
-            else toastError(result.message, "Không thể đổi trạng thái xe");
+            if (!result.success) {
+              toastError(result.message || "Không thể đổi trạng thái xe.");
+              return;
+            }
+            info(`Đã đổi trạng thái xe ${bus.plate} sang ${nextStatus}`);
           }}
         />
 
         {/* Pagination */}
         <EmployeePagination
+          itemLabel="xe"
           pagination={pagination}
           onPageChange={setPage}
           onLimitChange={setLimit}

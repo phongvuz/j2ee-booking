@@ -1,11 +1,17 @@
-package AuthService.service;
+package AuthService.account.service;
 
-import AuthService.api.AuthDtos;
-import AuthService.user.*;
+import AuthService.account.dto.AuthDtos;
+import AuthService.account.entity.Role;
+import AuthService.account.entity.User;
+import AuthService.account.entity.UserStatus;
+import AuthService.account.repository.UserIdentityRepository;
+import AuthService.account.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -83,6 +89,26 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public AuthDtos.Profile me(Jwt jwt) { return profile(current(jwt)); }
+
+    @Transactional(readOnly = true)
+    public AuthDtos.AccountPage listAccounts(Jwt jwt, int page, int size) {
+        requireAdmin(jwt);
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phân trang không hợp lệ.");
+        }
+        var result = users.findAll(PageRequest.of(page, size, Sort.by("id"))).map(this::profile);
+        return new AuthDtos.AccountPage(result.getContent(), page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
+    public boolean canBook(long id) {
+        return users.findById(id)
+                .filter(user -> user.getRole() == Role.CLIENT && user.getStatus() == UserStatus.ACTIVE)
+                .isPresent();
+    }
+
+    public long countAccounts() {
+        return users.count();
+    }
 
     public AuthDtos.Profile profile(User user) {
         return AuthDtos.Profile.from(user, identities.existsByUserIdAndProvider(user.getId(), "GOOGLE"));

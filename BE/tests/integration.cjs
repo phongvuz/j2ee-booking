@@ -112,6 +112,8 @@ async function main() {
   }
   const vnpaySecret = 'test-only-vnpay-secret';
   const deliveredMail = [];
+  const kafkaTest = process.argv.includes('--kafka');
+  let rejectTicketOnce = kafkaTest;
   // SMTP cục bộ chỉ giữ thư trong bộ nhớ của bài test.
   smtp = createTcpServer(socket => {
     let message;
@@ -125,6 +127,9 @@ async function main() {
         } else {
           message.push(line);
         }
+      } else if (rejectTicketOnce && /^RCPT TO:.*sandbox@example\.test/i.test(line)) {
+        rejectTicketOnce = false;
+        socket.write('451 Temporary SMTP failure\r\n');
       } else if (line === 'DATA') {
         message = [];
         socket.write('354 End with a dot\r\n');
@@ -142,6 +147,7 @@ async function main() {
     VNPAY_HASH_SECRET: vnpaySecret,
     VNPAY_RETURN_URL: 'http://localhost:3000/success',
     BOOKING_MAIL_ENABLED: 'true', BOOKING_MAIL_FROM: 'booking@example.test',
+    BOOKING_KAFKA_ENABLED: String(kafkaTest),
     BOOKING_SMTP_HOST: '127.0.0.1', BOOKING_SMTP_PORT: String(smtp.address().port),
     BOOKING_SMTP_AUTH: 'false', BOOKING_SMTP_STARTTLS: 'false', APP_MAIL_POLL_MS: '100',
   });
@@ -382,8 +388,17 @@ async function main() {
   assert.equal(await sendIpn(extraPayment), '00');
   assert.equal(await readStatus(extraPayment), 'REVIEW');
   const emailStatus = () => sql(`SELECT status FROM ticket_emails WHERE order_id = ${pending.id}`);
-  for (let retries = 0; retries < 50 && await emailStatus() !== 'SENT'; retries++) await sleep(100);
+  if (kafkaTest) {
+    for (let i = 0; i < 100 && await emailStatus() !== 'RETRY'; i++) await sleep(200);
+    assert.equal(await emailStatus(), 'RETRY');
+    // Advance only this fixture's retry deadline, rather than waiting a minute.
+    await sql(`UPDATE ticket_emails SET next_attempt_at = now() WHERE order_id = ${pending.id}`);
+  }
+  for (let retries = 0; retries < 100 && await emailStatus() !== 'SENT'; retries++) await sleep(150);
   assert.equal(await emailStatus(), 'SENT');
+  if (kafkaTest) {
+    assert.equal(await sql(`SELECT attempts FROM ticket_emails WHERE order_id = ${pending.id} AND kafka_retry_at IS NOT NULL`), '2');
+  }
   const ticketMails = deliveredMail.filter(message => message.includes('To: sandbox@example.test'));
   assert.equal(ticketMails.length, 1);
   for (const part of [pending.pnrCode, 'SGN', 'DLT', '14:00', ...orderBody.seats, '300.000 VND']) {
