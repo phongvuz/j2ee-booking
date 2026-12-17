@@ -12,10 +12,79 @@ function findControl(element, predicate) {
   }
 }
 
+test("order actions use the native modal controls", () => {
+  const calls = [];
+  const { default: Dialog } = load("components/admin/OrderActionsDialog.tsx", {
+    react: { ...require("react"), useId: () => "order-dialog", useRef: () => ({
+      current: { showModal: () => calls.push("open"), close: () => calls.push("close") },
+    }) },
+  });
+  const view = Dialog({ pnr: "PNR-TEST", children: null });
+  findControl(view, el => el?.props?.["aria-haspopup"] === "dialog").props.onClick();
+  findControl(view, el => el?.type === "button" && el.props.children === "Đóng").props.onClick();
+  assert.deepEqual(calls, ["open", "close"]);
+});
+
+test("counter seat dialog blocks booked and held seats and clears selections when the trip changes", () => {
+  const states = new Map();
+  let slots, index;
+  const react = {
+    useState(initial) {
+      const slot = index++;
+      slots[slot] ??= initial;
+      const state = slots;
+      return [state[slot], (value) => { state[slot] = value; }];
+    },
+    useCallback: (fn) => fn, useEffect() {}, useId: () => "seat-dialog", useRef: () => ({ current: null }),
+  };
+  const trips = [73, 74].map((tripId) => ({ tripId, departure: "SGN", destination: "DLT",
+    departsAt: "2099-01-01T12:00:00+07:00", bus: { seatCount: 22 } }));
+  const SeatMap = () => null;
+  const { default: CounterOrderForm } = load("components/admin/CounterOrderForm.tsx", {
+    react,
+    "@/components/trips/SeatMap": { default: SeatMap },
+    "@/components/admin/OperationForm": { default: () => null },
+    "@/hooks/useRemoteData": { useRemoteData: (_load, initial) => ({
+      data: initial === null ? { content: trips, totalPages: 1 } : [
+        { seat: "1B1", booked: true }, { seat: "2B5", booked: false, mine: true },
+      ], loading: false, refresh() {},
+    }) },
+  });
+  const render = ({ type, props }) => {
+    if (!states.has(type)) states.set(type, []);
+    slots = states.get(type);
+    index = 0;
+    return type(props);
+  };
+  const form = createElement(CounterOrderForm, {});
+  render(form).props.onToggle({ currentTarget: { open: true } });
+  const renderFields = () => render(render(form).props.children[1]);
+  const fields = renderFields();
+  assert.ok(fields.props.submitDisabled);
+  const chooseTrip = (id) => findControl(renderFields(), el => el?.type === "select").props.onChange({ target: { value: id } });
+  chooseTrip("73");
+  findControl(renderFields(), el => el?.props?.["aria-haspopup"] === "dialog").props.onClick();
+  const renderDialog = () => render(findControl(renderFields(), el => el?.props?.trip?.tripId === 73));
+  const seatMap = findControl(renderDialog(), el => el?.type === SeatMap).props;
+  assert.equal(seatMap.seats.find((seat) => seat.id === "B01").isBooked, true);
+  assert.deepEqual(seatMap.remoteSeatNumbers, ["B05"]);
+  seatMap.onToggleSeat("A05");
+  findControl(renderDialog(), el => el?.props?.children === "Xác nhận ghế").props.onClick();
+  const seatField = () => findControl(renderFields(), el => el?.props?.name === "seats");
+  assert.equal(seatField().props.value, "2A5");
+  assert.equal(renderFields().props.submitDisabled, false);
+  chooseTrip("74");
+  assert.equal(seatField().props.value, "");
+  assert.equal(renderFields().props.submitDisabled, true);
+});
+
 test("management pages render rows and preserve their operations and filtered pagination", async () => {
   const cases = [
     ["orders", { status: "PENDING" }, { id: 1, pnrCode: "PNR-TEST", customerName: "Khách thử", departure: "SGN",
-      destination: "DLT", status: "PENDING", tickets: [], totalPrice: 300000 }, "PNR-TEST", "counter-pay", "status=PENDING"],
+      destination: "DLT", status: "PENDING", expiresAt: "2099-01-01T00:00:00Z", totalPrice: 300000, tickets: [
+        { id: 2, seatCode: "1A1", status: "PENDING", unitPrice: 300000, cancellations: [] },
+        { id: 3, seatCode: "1B1", status: "CANCELLED", unitPrice: 300000, cancellations: [{ id: 4, refundDue: true, refundAmountVnd: 300000 }] },
+      ] }, "PNR-TEST", "counter-pay", "status=PENDING"],
     ["payments", { status: "REVIEW" }, { id: "VNP-TEST", pnr: "PNR-PAYMENT", status: "REVIEW", amountVnd: 300000,
       method: "VNPAY", receivedAt: "2026-12-08T01:15:00Z" }, "VNP-TEST", "refund-review", "status=REVIEW"],
     ["users", {}, { id: 2, username: "test-user", role: "STAFF", status: "ACTIVE" }, "test-user", "role", "page=2"],
@@ -42,6 +111,14 @@ test("management pages render rows and preserve their operations and filtered pa
     assert.match(html, /aria-current="page"/);
     assert.match(html, /title="Trang 3"/);
     assert.match(html, />23<\/span>/);
+    if (resource === "orders") {
+      assert.match(html, /aria-haspopup="dialog"[^>]*>Vé và thao tác<\/button>/);
+      const dialog = html.match(/<dialog\b[^>]*aria-labelledby="[^"]+"[^>]*>(.*?)<\/dialog>/s)?.[1];
+      assert.ok(dialog?.includes("Vé và thao tác · PNR-TEST"));
+      for (const action of ["update-order", "cancel-order", "counter-pay", "cancel-ticket", "restore-ticket", "refund-ticket"]) {
+        assert.ok(dialog.includes(`data-operation="${action}"`), action);
+      }
+    }
     if (resource === "payments") assert.match(html, />PNR-PAYMENT<\/td>/);
   }
 });

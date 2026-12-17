@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import SeatMap from "./SeatMap";
 import BookingForm from "./BookingForm";
-import generateSeats from "./seatUtils";
+import generateSeats, { bookingSeatCode } from "./seatUtils";
 import { openVnpayCheckout } from "@/components/payments/VnpayCheckoutForm";
 import { ApiError, getErrorMessage, requestJson } from "@/lib/api-client";
 import type { SeatState } from "@/lib/booking-api";
@@ -74,7 +74,7 @@ export default function SeatSelector({ tripId, pricePerSeat, capacity, bookedSea
     setError("");
     try {
       await requestJson(path, { method: "POST", body: JSON.stringify({
-        seat: `${picked.floor}${picked.row}${picked.num}`, selected: !mine,
+        seat: bookingSeatCode(picked), selected: !mine,
       }) });
     } catch (error) { setError(getErrorMessage(error)); }
     finally { await sync(); active.current = false; setBusy(false); }

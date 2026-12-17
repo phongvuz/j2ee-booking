@@ -1,6 +1,8 @@
-import { ManagePage, ManageTable, buttonClass, cardClass, inputClass } from "@/components/admin/ManagePage";
+import { ManagePage, ManageTable, buttonClass, inputClass } from "@/components/admin/ManagePage";
 import { withPageErrors } from "@/components/PageError";
 import OperationForm from "@/components/admin/OperationForm";
+import CounterOrderForm from "@/components/admin/CounterOrderForm";
+import OrderActionsDialog from "@/components/admin/OrderActionsDialog";
 import { buildQuery } from "@/lib/api-client";
 import type { SpringOrder } from "@/lib/booking-api";
 import { positiveInteger, tablePageSize } from "@/lib/query-params";
@@ -45,18 +47,7 @@ export default withPageErrors("Không tải được danh sách đơn hàng", as
       </select></label>
       <button className={buttonClass}>Lọc</button>
     </form>}>
-    <details className={cardClass}>
-      <summary className="cursor-pointer font-bold">Tạo đơn tại quầy</summary>
-      <OperationForm operation="counter-create" label="Tạo đơn" confirm="Xác nhận thông tin đơn và số tiền đã thu nếu chọn phương thức thanh toán?">
-        <div className="flex flex-wrap gap-3">
-          <label className="grid text-sm">ID chuyến<input name="tripId" type="number" min="1" required defaultValue={filters.tripId} className={inputClass} /></label>
-          <label className="grid text-sm">Mã ghế<input name="seats" placeholder="1A1, 1B1" required className={inputClass} /></label>
-          <label className="grid text-sm">Tên hành khách<input name="customerName" required maxLength={150} className={inputClass} /></label>
-          <label className="grid text-sm">Số điện thoại<input name="customerPhone" type="tel" required maxLength={12} className={inputClass} /></label>
-          <label className="grid text-sm">Email nhận vé<input name="email" type="email" maxLength={254} className={inputClass} /></label>
-        </div><Method optional />
-      </OperationForm>
-    </details>
+    <CounterOrderForm><Method optional /></CounterOrderForm>
     <ManageTable columns={["Mã đặt chỗ", "Khách hàng", "Chuyến xe", "Trạng thái", "Tổng tiền", "Thao tác"]}
       result={list} pathname="/admin/orders" filters={filters} itemLabel="đơn hàng"
       empty={!list.content.length ? "Không có đơn phù hợp." : undefined}>
@@ -66,33 +57,30 @@ export default withPageErrors("Không tải được danh sách đơn hàng", as
         <td><p>{resolveLocationName(order.departure)} đến {resolveLocationName(order.destination)}</p><p className="mt-1 text-gray-500">Chuyến #{order.tripId}</p></td>
         <td><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-semibold ${statusClass[order.status]}`}>{labels[order.status]}</span></td>
         <td className="whitespace-nowrap font-semibold tabular-nums">{formatPrice(order.totalPrice)}</td>
-        <td><details>
-          <summary className="cursor-pointer whitespace-nowrap font-semibold text-brand-primary">Vé và thao tác</summary>
-          <div className="mt-3 w-72 space-y-4">
-            {order.status !== "CANCELLED" && <div className="flex flex-wrap gap-4">
-              <OperationForm operation="update-order" ids={[order.id]} label="Sửa thông tin khách">
-                <label className="grid text-sm">Tên <input name="customerName" required maxLength={150} defaultValue={order.customerName} className={inputClass} /></label>
-                <label className="grid text-sm">Điện thoại <input name="customerPhone" type="tel" required maxLength={12} defaultValue={order.customerPhone} className={inputClass} /></label>
+        <td><OrderActionsDialog pnr={order.pnrCode}>
+          {order.status !== "CANCELLED" && <div className="flex flex-wrap items-start gap-4">
+            <OperationForm operation="update-order" ids={[order.id]} label="Sửa thông tin khách">
+              <label className="grid text-sm">Tên <input name="customerName" required maxLength={150} defaultValue={order.customerName} className={inputClass} /></label>
+              <label className="grid text-sm">Điện thoại <input name="customerPhone" type="tel" required maxLength={12} defaultValue={order.customerPhone} className={inputClass} /></label>
+            </OperationForm>
+            <OperationForm operation="cancel-order" ids={[order.id]} label="Hủy đơn" confirm="Hủy tất cả vé còn hiệu lực trong đơn?" />
+            {order.status === "PENDING" && <OperationForm operation="counter-pay" ids={[order.id]} label="Xác nhận đã thu"
+              confirm={`Đã thu ${formatPrice(order.tickets.filter((ticket) => ticket.status === "PENDING").reduce((sum, ticket) => sum + ticket.unitPrice, 0))}?`}><Method /></OperationForm>}
+          </div>}
+          {order.tickets.map((ticket) => <div key={ticket.id} className="space-y-2 border-t border-slate-200 pt-3">
+            <p><strong>Ghế {ticket.seatCode}</strong> · {labels[ticket.status]} · {formatPrice(ticket.unitPrice)}</p>
+            {ticket.status !== "CANCELLED"
+              ? <OperationForm operation="cancel-ticket" ids={[order.id, ticket.id]} label="Hủy vé" confirm={`Hủy vé ghế ${ticket.seatCode}?`} />
+              : new Date(order.expiresAt).getTime() > Date.now()
+                && <OperationForm operation="restore-ticket" ids={[order.id, ticket.id]} label="Khôi phục vé" />}
+            {ticket.cancellations.map((entry) => entry.refundDue
+              ? <OperationForm key={entry.id} operation="refund-ticket" ids={[order.id, ticket.id, entry.id]} label="Ghi nhận hoàn vé">
+                <Method />
+                <label className="mr-2 text-sm"><input name="confirmed" type="checkbox" required /> Đã hoàn {formatPrice(entry.refundAmountVnd)}</label>
               </OperationForm>
-              <OperationForm operation="cancel-order" ids={[order.id]} label="Hủy đơn" confirm="Hủy tất cả vé còn hiệu lực trong đơn?" />
-              {order.status === "PENDING" && <OperationForm operation="counter-pay" ids={[order.id]} label="Xác nhận đã thu"
-                confirm={`Đã thu ${formatPrice(order.tickets.filter((ticket) => ticket.status === "PENDING").reduce((sum, ticket) => sum + ticket.unitPrice, 0))}?`}><Method /></OperationForm>}
-            </div>}
-            {order.tickets.map((ticket) => <div key={ticket.id} className="space-y-2 border-t border-slate-200 pt-3">
-              <p><strong>Ghế {ticket.seatCode}</strong> · {labels[ticket.status]} · {formatPrice(ticket.unitPrice)}</p>
-              {ticket.status !== "CANCELLED"
-                ? <OperationForm operation="cancel-ticket" ids={[order.id, ticket.id]} label="Hủy vé" confirm={`Hủy vé ghế ${ticket.seatCode}?`} />
-                : new Date(order.expiresAt).getTime() > Date.now()
-                  && <OperationForm operation="restore-ticket" ids={[order.id, ticket.id]} label="Khôi phục vé" />}
-              {ticket.cancellations.map((entry) => entry.refundDue
-                ? <OperationForm key={entry.id} operation="refund-ticket" ids={[order.id, ticket.id, entry.id]} label="Ghi nhận hoàn vé">
-                  <Method />
-                  <label className="mr-2 text-sm"><input name="confirmed" type="checkbox" required /> Đã hoàn {formatPrice(entry.refundAmountVnd)}</label>
-                </OperationForm>
-                : entry.refundedAt && <p key={entry.id} className="text-sm">Đã hoàn {formatPrice(entry.refundAmountVnd)}.</p>)}
-            </div>)}
-          </div>
-        </details></td>
+              : entry.refundedAt && <p key={entry.id} className="text-sm">Đã hoàn {formatPrice(entry.refundAmountVnd)}.</p>)}
+          </div>)}
+        </OrderActionsDialog></td>
       </tr>)}
     </ManageTable>
   </ManagePage>;

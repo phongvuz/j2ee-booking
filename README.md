@@ -2,6 +2,8 @@
 
 Dự án đặt vé xe khách.
 
+[Sơ đồ kiến trúc hệ thống NOMAD](docs/kien-truc-nomad.html) trình bày luồng đặt vé, thanh toán, điều phối và dữ liệu. Mở tệp HTML bằng trình duyệt để xem.
+
 | Thư mục | Phạm vi |
 | --- | --- |
 | [FE/frontend](FE/frontend/README.md) | Giao diện Next.js kết nối bốn dịch vụ Spring Boot |

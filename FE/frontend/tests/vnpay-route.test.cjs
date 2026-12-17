@@ -23,6 +23,7 @@ test("checkout accepts both VNPay Sandbox hosts and rejects other payment URLs",
     }));
     assert.equal(response.status, status, paymentUrl);
     if (status === 201) assert.equal((await response.json()).data.paymentUrl, paymentUrl);
+    else assert.match((await response.json()).message, /đường dẫn VNPay không hợp lệ/);
   }
 });
 

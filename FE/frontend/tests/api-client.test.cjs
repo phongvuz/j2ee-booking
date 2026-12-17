@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { load } = require("./load-ts.cjs");
-const { ApiError, buildQuery, requestJson } = load("lib/api-client.ts");
+const { ApiError, buildQuery, getErrorMessage, requestJson } = load("lib/api-client.ts");
 
 test("query keeps zero and escapes search text while omitting empty filters", () => {
   const query = new URLSearchParams(buildQuery({ page: 0, search: "A&B", role: "", missing: undefined, absent: null }));
@@ -46,7 +46,20 @@ test("non-JSON and network failures reject instead of becoming empty successful 
   await assert.rejects(requestJson("/api/example"), (error) => error instanceof ApiError && error.status === 502);
   t.mock.restoreAll();
   t.mock.method(globalThis, "fetch", async () => { throw new TypeError("Failed to fetch"); });
-  await assert.rejects(requestJson("/api/example"), /Failed to fetch/);
+  await assert.rejects(requestJson("/api/example"), { status: 503, message: /Không kết nối được máy chủ/ });
+});
+
+test("field errors from Spring stay visible in the browser response", async ({ mock }) => {
+  const { spring, springError } = load("lib/spring.ts");
+  const fetch = mock.method(globalThis, "fetch", async () => Response.json({
+    detail: "Thông tin không hợp lệ.", errors: { phone: "Số điện thoại không hợp lệ.", email: "Email không hợp lệ." },
+  }, { status: 400 }));
+  const response = await spring("booking", "/api/v1/orders").catch(springError);
+  fetch.mock.mockImplementation(async () => response);
+  await assert.rejects(requestJson("/api/bookings"), (error) => {
+    assert.equal(getErrorMessage(error), "Thông tin không hợp lệ.\nSố điện thoại không hợp lệ.\nEmail không hợp lệ.");
+    return true;
+  });
 });
 
 test("an aborted request preserves AbortError for callers to ignore cancelled responses", async (t) => {
