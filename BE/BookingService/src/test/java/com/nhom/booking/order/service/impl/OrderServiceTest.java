@@ -177,7 +177,7 @@ class OrderServiceTest {
     }
 
     @Test
-    void lookupReturnsDetailsOnlyToTheOrderOwner() {
+    void lookupReturnsTripAndSeatsByCodeAndContactDetailsOnlyToTheOwner() {
         Order order = existingOrder(5L, OrderStatus.PENDING, "1A1");
         when(orderRepository.findByPnrCodeIgnoreCase("nhaxe-test01"))
                 .thenReturn(Optional.of(order));
@@ -185,9 +185,16 @@ class OrderServiceTest {
         assertEquals(order.getPnrCode(), guest.pnrCode());
         assertEquals(OrderStatus.PENDING, guest.status());
         assertEquals(null, guest.details());
+        assertEquals(trip.getId(), guest.publicDetails().tripId());
+        assertEquals("1A1", guest.publicDetails().tickets().getFirst().seatCode());
         assertEquals(null, orderService.lookup("nhaxe-test01", 3L).details());
-        assertEquals(5L, orderService.lookup("nhaxe-test01", 2L).details().getId());
+        assertEquals("0901112223", orderService.lookup("nhaxe-test01", 2L).details().getCustomerPhone());
         assertThrows(ResourceNotFoundException.class, () -> orderService.lookup("NHAXE-WRONG", null));
+
+        order.setUserId(null);
+        var guestOrder = orderService.lookup("nhaxe-test01", null);
+        assertEquals(null, guestOrder.details());
+        assertEquals(List.of("1A1"), guestOrder.publicDetails().seats());
     }
 
     @Test

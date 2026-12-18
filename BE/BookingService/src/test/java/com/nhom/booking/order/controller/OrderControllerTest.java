@@ -148,8 +148,9 @@ class OrderControllerTest {
 
     @Test
     void shouldLookUpByCodeAndRejectPhoneAlone() throws Exception {
+        var publicDetails = OrderLookupDTO.PublicDetails.from(OrderDTO.builder().tripId(5L).tickets(List.of()).build());
         when(orderService.lookup("SGU-ABC234", null))
-                .thenReturn(new OrderLookupDTO("SGU-ABC234", OrderStatus.PENDING, null));
+                .thenReturn(new OrderLookupDTO("SGU-ABC234", OrderStatus.PENDING, null, publicDetails));
         when(orderService.lookup("SGU-MISSING", null))
                 .thenThrow(new ResourceNotFoundException("Không tìm thấy vé với mã đặt chỗ đã nhập"));
 
@@ -157,7 +158,9 @@ class OrderControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pnrCode").value("SGU-ABC234"))
                 .andExpect(jsonPath("$.status").value("PENDING"))
-                .andExpect(jsonPath("$.details").doesNotExist());
+                .andExpect(jsonPath("$.details").doesNotExist())
+                .andExpect(jsonPath("$.publicDetails.tripId").value(5))
+                .andExpect(jsonPath("$.publicDetails.customerPhone").doesNotExist());
         mockMvc.perform(get("/api/v1/orders/search").param("phone", "0901112223"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/orders/search").param("pnr", "SGU-MISSING"))
@@ -166,7 +169,7 @@ class OrderControllerTest {
 
     @Test
     void shouldThrottleBothCodeCasesTogether() throws Exception {
-        var result = new OrderLookupDTO("NHAXE-TEST", OrderStatus.PENDING, null);
+        var result = new OrderLookupDTO("NHAXE-TEST", OrderStatus.PENDING, null, null);
         when(orderService.lookup("NHAXE-TEST", null)).thenReturn(result);
         when(orderService.lookup("nhaxe-test", null)).thenReturn(result);
         for (int index = 0; index < 20; index++) {

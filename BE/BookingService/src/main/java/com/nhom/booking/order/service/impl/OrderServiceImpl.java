@@ -143,8 +143,10 @@ public class OrderServiceImpl implements OrderService {
     public OrderLookupDTO lookup(String pnr, Long ownerId) {
         Order order = orderRepository.findByPnrCodeIgnoreCase(pnr)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé với mã đặt chỗ đã nhập"));
-        OrderDTO details = ownerId != null && ownerId.equals(order.getUserId()) ? orderMapper.toDTO(order) : null;
-        return new OrderLookupDTO(order.getPnrCode(), order.getStatus(), details);
+        boolean owner = ownerId != null && ownerId.equals(order.getUserId());
+        OrderDTO details = orderMapper.toDTO(order);
+        return new OrderLookupDTO(order.getPnrCode(), order.getStatus(), owner ? details : null,
+                owner ? null : OrderLookupDTO.PublicDetails.from(details));
     }
 
     @Override

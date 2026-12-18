@@ -8,7 +8,7 @@ npm.cmd run install:fe
 npm.cmd --prefix FE/frontend test
 npm.cmd run dev
 ```
-
+chạy file seed: node --env-file=BE/.env BE/db/seed-demo.cjs
 Mở [trang đăng nhập quản trị](http://localhost:3000/admin/login). Tài khoản ADMIN dùng để test trên máy cá nhân:
 
 - Tên đăng nhập `admin-root`

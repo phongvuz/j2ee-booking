@@ -21,7 +21,7 @@ public interface OrderService {
     /** Danh sách đơn cho admin: lọc theo từ khóa (PNR, tên, SĐT) và trạng thái, có phân trang. */
     PageResponse<OrderDTO> getOrders(OrderFilters filters, int page, int size, Long ownerId);
 
-    /** Tra cứu trạng thái theo PNR, kèm chi tiết nếu tài khoản đã đăng nhập là chủ đơn. */
+    /** Tra cứu vé theo PNR. Chỉ chủ đơn nhận thông tin cá nhân. */
     OrderLookupDTO lookup(String pnr, Long ownerId);
 
     /** Ghế đã có người đặt của một chuyến (để tô xám trên sơ đồ ghế). */

@@ -1,197 +1,150 @@
 "use client";
 
 import { FiArrowRight } from "react-icons/fi";
-import { useState } from "react";
-import { getErrorMessage, requestJson } from "@/lib/api-client";
+import { useState, type FormEvent } from "react";
+import { ApiError, getErrorMessage, requestJson } from "@/lib/api-client";
 import Link from "next/link";
 import { formatTripTime, formatPrice } from "@/lib/trip-display";
+import type { OrderLookupResult } from "@/lib/booking-api";
 
-interface BookingResult {
-  pnr: string;
-  seatNumber?: string;
-  status: "CONFIRMED" | "PENDING" | "CANCELLED";
-  totalPrice?: number;
-  trip?: {
-    id: number;
-    from: string;
-    to: string;
-    time: string;
-  };
-  user?: {
-    fullName: string;
-    phone: string;
-  };
+const statusLabels = { CONFIRMED: "Đã thanh toán", PENDING: "Chờ thanh toán", CANCELLED: "Đã hủy" };
+const statusStyles = {
+  CONFIRMED: "bg-emerald-100 text-emerald-800",
+  PENDING: "bg-amber-100 text-amber-800",
+  CANCELLED: "bg-rose-100 text-rose-800",
+};
+const paymentLabels: Record<string, string> = { VNPAY: "VNPay", CASH: "Tiền mặt", BANK_TRANSFER: "Chuyển khoản", DEMO: "Thanh toán mẫu" };
+const inputClass = "mt-1 w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-gray-900 focus-visible:outline-2 focus-visible:outline-brand-primary";
+
+function detailTime(value: string | null) {
+  const { departureTime, dateFormatted } = formatTripTime(value ?? "");
+  return dateFormatted ? `${departureTime} · ${dateFormatted}` : "—";
+}
+
+function BookingCard({ booking }: { booking: OrderLookupResult }) {
+  return (
+    <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="break-all text-lg font-bold text-brand-primary">{booking.pnr}</h3>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[booking.status]}`}>
+          {statusLabels[booking.status]}
+        </span>
+      </div>
+
+      {"trip" in booking ? <>
+        <div className="mt-4 rounded-xl bg-slate-50 p-4">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-bold text-gray-900">
+            {booking.trip.from} <FiArrowRight aria-label="đến" role="img" /> {booking.trip.to}
+          </p>
+          <p className="mt-1 text-sm text-gray-700">Khởi hành {detailTime(booking.trip.time)}</p>
+        </div>
+        <dl className="my-5 grid grid-cols-1 gap-x-5 gap-y-3 text-sm sm:grid-cols-2">
+          {[
+            ["Mã chuyến", booking.trip.code || `#${booking.trip.id}`],
+            ["Thời gian đặt vé", detailTime(booking.createdAt)],
+            ...(booking.user ? [["Họ tên khách hàng", booking.user.fullName || "—"],
+              ["Số điện thoại đặt vé", booking.user.phone || "—"]] : []),
+          ].map(([label, value]) => <div key={label}>
+            <dt className="text-gray-600">{label}</dt>
+            <dd className="mt-0.5 break-words font-semibold text-gray-900">{value}</dd>
+          </div>)}
+        </dl>
+        <h4 className="text-sm font-bold text-gray-900">Ghế đã đặt</h4>
+        {booking.tickets.length ? <ul className="mt-2 divide-y divide-gray-200 rounded-xl border border-gray-200 text-sm">
+          {booking.tickets.map((ticket) => <li key={ticket.seatCode} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+            <span className="font-bold text-gray-900">Ghế {ticket.seatCode}</span>
+            <span className="text-gray-700">
+              {statusLabels[ticket.status]}{ticket.paymentMethod && paymentLabels[ticket.paymentMethod] ? ` · ${paymentLabels[ticket.paymentMethod]}` : ""}
+            </span>
+            <span className="font-semibold tabular-nums text-gray-900">{formatPrice(ticket.unitPrice)}</span>
+          </li>)}
+        </ul> : <p className="mt-2 text-sm text-gray-700">{booking.seatNumber || "—"}</p>}
+        <dl className="mt-5 space-y-2 border-t border-gray-200 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <dt className="font-semibold text-gray-900">Tổng tiền</dt>
+            <dd className="text-xl font-bold tabular-nums text-brand-primary">{formatPrice(booking.totalPrice)}</dd>
+          </div>
+          {booking.refundDue > 0 && <div className="flex flex-wrap justify-between gap-x-2 text-sm text-gray-700">
+            <dt>Số tiền chờ hoàn</dt><dd>{formatPrice(booking.refundDue)}</dd>
+          </div>}
+        </dl>
+      </> : <p className="mt-4 border-t border-gray-200 pt-4 text-sm text-gray-700">
+        Chi tiết chuyến và ghế hiện chưa khả dụng.
+      </p>}
+      {booking.status === "PENDING" && <Link href={"/payment?pnr=" + encodeURIComponent(booking.pnr)} className="mt-4 inline-block font-semibold text-brand-primary underline">
+        Thanh toán đơn này
+      </Link>}
+    </article>
+  );
 }
 
 export default function Lookup() {
   const [pnr, setPnr] = useState("");
-  const [results, setResults] = useState<BookingResult[] | null>(null);
+  const [results, setResults] = useState<OrderLookupResult[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSearch = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const handleSearch = async (event?: FormEvent<HTMLFormElement>) => {
+    event?.preventDefault();
     const reference = pnr.trim();
     if (!reference || isLoading) return;
 
+    setIsLoading(true);
+    setError("");
+    setResults(null);
     try {
-      setIsLoading(true);
-      setSearched(true);
-      setError("");
-      setResults(null);
       const params = new URLSearchParams({ pnr: reference });
-      const response = await requestJson<{ success: boolean; data: BookingResult[] }>(`/api/bookings?${params}`);
+      const response = await requestJson<{ data: OrderLookupResult[] }>(`/api/bookings?${params}`);
       if (!Array.isArray(response.data)) throw new Error("Dữ liệu tra cứu không hợp lệ.");
       setResults(response.data);
     } catch (error) {
-      setError(getErrorMessage(error));
+      if (error instanceof ApiError && error.status === 404) setResults([]);
+      else setError(getErrorMessage(error));
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="max-w-3xl mx-auto py-12 px-4">
-      <div className="text-center mb-8">
-        <h2 className="text-3xl font-bold text-gray-800 mb-2">TRA CỨU THÔNG TIN VÉ</h2>
-      
-      </div>
+    <div className="mx-auto max-w-3xl px-4 py-12">
+      <h1 className="mb-8 text-center text-3xl font-bold text-gray-900">Tra cứu thông tin vé</h1>
 
-      <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100 mb-8">
+      <div className="mb-8 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
         <Link href="/payment" className="mb-4 inline-block font-semibold text-brand-primary underline">Thanh toán đơn đang chờ</Link>
-        <form onSubmit={handleSearch}>
-          <fieldset className="flex flex-col gap-4">
-          <div>
-            <label htmlFor="lookup-pnr" className="mb-1 block text-sm font-semibold text-gray-700">Mã đặt chỗ</label>
-            <input
-              id="lookup-pnr"
-              name="pnr"
-              type="text"
-              required
-              maxLength={30}
-              autoComplete="off"
-              value={pnr}
-              onChange={(e) => setPnr(e.target.value)}
-              placeholder="SGU-..."
-              className="w-full border border-gray-300 rounded-xl p-3.5 focus:outline-none focus:border-brand-primary text-gray-700 bg-gray-50"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={isLoading || !pnr.trim()}
-            className={`font-bold px-8 py-3.5 rounded-xl transition shadow-sm ${
-              isLoading || !pnr.trim()
-                ? "bg-gray-300 text-gray-500 cursor-not-allowed"
-                : "bg-brand-primary hover:bg-orange-600 text-white cursor-pointer"
-            }`}
-          >
-            {isLoading ? "Đang tra cứu..." : "Tra cứu"}
-          </button>
+        <form method="post" onSubmit={handleSearch} aria-busy={isLoading}>
+          <fieldset disabled={isLoading} className="space-y-4">
+            <div>
+              <label htmlFor="lookup-pnr" className="block text-sm font-semibold text-gray-800">Mã đặt chỗ</label>
+              <input id="lookup-pnr" name="pnr" required maxLength={30} autoComplete="off" value={pnr}
+                onChange={(event) => setPnr(event.target.value)} placeholder="SGU-..." className={inputClass} />
+            </div>
+            <button type="submit" disabled={!pnr.trim()}
+              className="w-full rounded-xl bg-brand-primary px-6 py-3.5 font-bold text-white shadow-sm hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60">
+              {isLoading ? "Đang tra cứu…" : "Tra cứu"}
+            </button>
           </fieldset>
         </form>
       </div>
 
       {error && <div role="alert" className="mb-6 rounded-xl bg-red-50 p-4 text-red-700">
-        <p>{error}</p><button type="button" onClick={() => handleSearch()} className="mt-2 underline">Thử lại</button>
+        <p>{error}</p>
+        <button type="button" onClick={() => handleSearch()} className="mt-2 underline">Thử lại</button>
       </div>}
-      {searched && !isLoading && !error && (
-        <div className="space-y-4">
-          <h3 className="font-bold text-gray-700 text-lg">
-            Kết quả tra cứu ({results ? results.length : 0} vé tìm thấy):
-          </h3>
-
-          {results && results.length > 0 ? (
-            results.map((booking) => {
-              const { departureTime, dateFormatted } = formatTripTime(
-                booking.trip?.time || ""
-              );
-              const pnrCode = booking.pnr;
-
-              return (
-                <div
-                  key={pnrCode}
-                  className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 hover:border-orange-300 transition-colors"
-                >
-                  <div className="flex justify-between items-center border-b pb-3 mb-4">
-                    <span className="font-bold text-brand-primary text-lg">
-                      Mã: {pnrCode}
-                    </span>
-                    <span
-                      className={`text-xs font-bold px-3 py-1.5 rounded-full ${
-                        booking.status === "CONFIRMED"
-                          ? "bg-green-100 text-green-700"
-                          : booking.status === "PENDING"
-                          ? "bg-yellow-100 text-yellow-700"
-                          : "bg-red-100 text-red-700"
-                      }`}
-                    >
-                      {booking.status === "CONFIRMED"
-                        ? "Đã thanh toán"
-                        : booking.status === "PENDING"
-                        ? "Chờ xác nhận"
-                        : "Đã hủy"}
-                    </span>
-                  </div>
-
-                  {booking.trip && <>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-gray-600 mb-4">
-                      <div>
-                        <p className="text-gray-400 text-xs mb-1">Họ tên khách hàng</p>
-                        <p className="font-bold text-gray-800 text-base">
-                          {booking.user?.fullName || "—"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-gray-400 text-xs mb-1">Số điện thoại</p>
-                        <p className="font-bold text-gray-800 text-base">
-                          {booking.user?.phone || "—"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-gray-400 text-xs mb-1">Tuyến xe</p>
-                        <p className="font-bold text-blue-600 text-base">
-                          {booking.trip.from} <FiArrowRight aria-hidden="true" className="inline-block shrink-0 align-middle" /> {booking.trip.to}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-gray-400 text-xs mb-1">Ghế đã đặt</p>
-                        <p className="font-extrabold text-brand-primary text-base">
-                          {booking.seatNumber}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t flex flex-col sm:flex-row justify-between items-start sm:items-center text-sm gap-2">
-                      <span className="text-gray-500">
-                        Khởi hành: <strong className="text-gray-800">{departureTime}</strong> ({dateFormatted}) | Mã chuyến: <strong className="text-gray-800">{booking.trip.id}</strong>
-                      </span>
-                      <span className="text-xl font-bold text-brand-primary">
-                        {booking.totalPrice !== undefined && formatPrice(booking.totalPrice)}
-                      </span>
-                    </div>
-                  </>}
-                  {booking.status === "PENDING" && <Link href={"/payment?pnr=" + encodeURIComponent(pnrCode)} className="mt-3 inline-block font-semibold text-blue-700 underline">
-                    Xem thông tin thanh toán
-                  </Link>}
-                </div>
-              );
-            })
-          ) : (
-            <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 text-center">
-              <p className="text-gray-500">
-                Không tìm thấy vé với mã đặt chỗ đã nhập. Vui lòng kiểm tra lại mã.
-              </p>
-              <Link
-                href="/trips"
-                className="inline-block mt-4 text-brand-primary font-semibold hover:underline"
-              >
-                Đặt vé chuyến mới ngay <FiArrowRight aria-hidden="true" className="inline-block shrink-0 align-middle" />
+      <section aria-live="polite">
+        {results !== null && <>
+          <h2 className="mb-4 text-lg font-bold text-gray-800">Kết quả tra cứu</h2>
+          {results.length ? <div className="space-y-4">
+            {results.map((booking) => <BookingCard key={booking.pnr} booking={booking} />)}
+          </div> : (
+            <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm">
+              <p className="text-gray-700">Không tìm thấy vé. Vui lòng kiểm tra lại mã đặt chỗ.</p>
+              <Link href="/trips" className="mt-4 inline-flex items-center gap-2 font-semibold text-brand-primary hover:underline">
+                Tìm chuyến xe <FiArrowRight aria-hidden="true" />
               </Link>
             </div>
           )}
-        </div>
-      )}
+        </>}
+      </section>
     </div>
   );
 }

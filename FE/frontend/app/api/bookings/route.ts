@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, buildQuery } from "@/lib/api-client";
-import { orderCard, type SpringOrder } from "@/lib/booking-api";
+import { bookingStatus, lookupOrderCard, type SpringOrder, type SpringOrderLookup } from "@/lib/booking-api";
 import { currentSession, refreshCookie, rotateSession, setSession, type Tokens } from "@/lib/session";
 import { spring, springError } from "@/lib/spring";
 
@@ -20,14 +20,19 @@ export async function GET(request: NextRequest) {
     const pnr = searchParams.get("pnr")?.trim();
     if (!pnr || pnr.length > 30) throw new ApiError("Nhập mã đặt chỗ hợp lệ.", 400);
     const session = await currentSession();
-    const order = await spring<{ pnrCode: string; status: SpringOrder["status"]; details: SpringOrder | null }>(
+    const order = await spring<SpringOrderLookup>(
       "booking", `/api/v1/orders/search?${buildQuery({ pnr })}`, {}, session?.token,
     );
-    const result = order.details ? orderCard(order.details) : {
-      pnr: order.pnrCode, status: order.status === "PAID" ? "CONFIRMED" : order.status,
+    const details = order.details ?? order.publicDetails;
+    const result = details ? lookupOrderCard(order, details) : {
+      pnr: order.pnrCode, status: bookingStatus(order.status),
     };
     return Response.json({ success: true, data: [result] }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) { return springError(error); }
+  } catch (error) {
+    const response = springError(error);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
 }
 
 export async function POST(request: NextRequest) {
