@@ -26,17 +26,26 @@ export default withPageErrors("Không tải được danh sách tài khoản", a
           ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
           {user.status === "ACTIVE" ? "Hoạt động" : "Đã khóa"}
         </span></td>
-        <td>{user.role !== "ADMIN" ? <details>
-          <summary className="cursor-pointer whitespace-nowrap font-semibold text-brand-primary">Đổi quyền</summary>
-          <OperationForm key={user.role} operation="role" ids={[user.id]} label="Lưu quyền" className="mt-3"
-            confirm="Đổi quyền và yêu cầu tài khoản đăng nhập lại?">
-            <label className="grid text-sm">Quyền
-              <select name="role" defaultValue={user.role} className={inputClass}>
-                <option value="CLIENT">{roleLabels.CLIENT}</option><option value="STAFF">{roleLabels.STAFF}</option>
-              </select>
-            </label>
+        <td>{user.role !== "ADMIN" ? <div className="space-y-2">
+          <details>
+            <summary className="cursor-pointer whitespace-nowrap font-semibold text-brand-primary">Đổi quyền</summary>
+            <OperationForm key={user.role} operation="role" ids={[user.id]} label="Lưu quyền" className="mt-3"
+              confirm="Đổi quyền và yêu cầu tài khoản đăng nhập lại?">
+              <label className="grid text-sm">Quyền
+                <select name="role" defaultValue={user.role} className={inputClass}>
+                  <option value="CLIENT">{roleLabels.CLIENT}</option><option value="STAFF">{roleLabels.STAFF}</option>
+                </select>
+              </label>
+            </OperationForm>
+          </details>
+          <OperationForm key={user.status} operation="account-status" ids={[user.id]}
+            label={user.status === "ACTIVE" ? "Khóa tài khoản" : "Mở khóa"}
+            confirm={user.status === "ACTIVE" ? `Khóa tài khoản ${user.username} và thu hồi các phiên đăng nhập?` : `Mở khóa tài khoản ${user.username}?`}
+            buttonClass={`whitespace-nowrap rounded border px-3 py-1.5 text-sm font-semibold disabled:opacity-60 ${user.status === "ACTIVE"
+              ? "border-rose-200 text-rose-700 hover:bg-rose-50" : "border-emerald-200 text-emerald-800 hover:bg-emerald-50"}`}>
+            <input type="hidden" name="status" value={user.status === "ACTIVE" ? "BLOCKED" : "ACTIVE"} />
           </OperationForm>
-        </details> : "—"}</td>
+        </div> : "—"}</td>
       </tr>)}
     </ManageTable>
   </ManagePage>;

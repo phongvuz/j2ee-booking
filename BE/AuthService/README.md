@@ -44,6 +44,7 @@ volume `auth_keys`; không xóa volume khi chỉ nâng phiên bản ứng dụng
 | POST | `/api/auth/google/link/start` | JWT + mật khẩu hiện tại | Bắt đầu liên kết Google với tài khoản mật khẩu |
 | GET | `/api/admin/users?page=0&size=20` | ADMIN | Hồ sơ phân trang; không có hash/token |
 | PATCH | `/api/admin/users/{id}/role` | ADMIN | Đổi CLIENT ↔ STAFF và thu hồi refresh token |
+| PATCH | `/api/admin/users/{id}/status` | ADMIN | Đặt `BLOCKED` hoặc `ACTIVE` cho CLIENT/STAFF và thu hồi refresh token khi trạng thái đổi |
 | GET | `/.well-known/jwks.json` | Công khai | Chỉ khóa công khai |
 | GET | `/api/auth/health` | Công khai | Kiểm tra service |
 
@@ -84,6 +85,7 @@ Dùng lại token cũ thu hồi cả family, kể cả token vừa xoay; BFF c�
 Access token đã phát vẫn có thể được các resource service chấp nhận đến hết hạn
 15 phút; logout không tự biến JWT đó thành token chưa từng tồn tại. AuthService đọc
 lại user hiện tại khi trả hồ sơ/quản trị và từ chối tài khoản BLOCKED khi login/refresh.
+Khóa tài khoản có hiệu lực ngay tại AuthService và các luồng web kiểm tra `/api/auth/me`.
 Các session đăng nhập khác có family riêng. Không trả refresh token/private key trong
 hồ sơ hoặc JWKS. BFF nên giữ token ở server hoặc cookie HttpOnly phù hợp; không đưa
 token vào URL, localStorage hay biến `NEXT_PUBLIC_*`.

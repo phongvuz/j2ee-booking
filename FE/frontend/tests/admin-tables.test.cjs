@@ -88,6 +88,7 @@ test("management pages render rows and preserve their operations and filtered pa
     ["payments", { status: "REVIEW" }, { id: "VNP-TEST", pnr: "PNR-PAYMENT", status: "REVIEW", amountVnd: 300000,
       method: "VNPAY", receivedAt: "2026-12-08T01:15:00Z" }, "VNP-TEST", "refund-review", "status=REVIEW"],
     ["users", {}, { id: 2, username: "test-user", role: "STAFF", status: "ACTIVE" }, "test-user", "role", "page=2"],
+    ["users", {}, { id: 3, username: "locked-user", role: "CLIENT", status: "BLOCKED" }, "Đã khóa", "account-status", "page=2"],
   ];
   for (const [resource, query, row, label, operation, pageFilter] of cases) {
     const Page = load(`app/admin/${resource}/page.tsx`, {
@@ -105,6 +106,7 @@ test("management pages render rows and preserve their operations and filtered pa
     assert.match(html, /<table[^>]*>.*<thead[^>]*>.*<tbody/s);
     assert.ok(html.includes(label));
     assert.ok(html.includes(`data-operation="${operation}"`));
+    if (operation === "account-status") assert.match(html, /name="status" value="ACTIVE"/);
     const nextPage = html.match(/href="[^"]*page=2[^"]*"/)?.[0];
     assert.ok(nextPage?.includes(pageFilter));
     assert.ok(nextPage.includes("limit=10"));

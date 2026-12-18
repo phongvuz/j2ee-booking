@@ -12,6 +12,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailIgnoreCase(String email);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where (:byEmail = true and lower(u.email) = lower(:identifier))"
+            + " or (:byEmail = false and lower(u.username) = lower(:identifier))")
+    Optional<User> findForLogin(String identifier, boolean byEmail);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
     Optional<User> findForUpdate(long id);
 }

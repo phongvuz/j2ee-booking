@@ -53,8 +53,7 @@ public class AuthService {
     @Transactional
     public AuthDtos.Tokens login(AuthDtos.Login request) {
         String identifier = request.username().strip();
-        User user = (identifier.contains("@") ? users.findByEmailIgnoreCase(identifier)
-                : users.findByUsernameIgnoreCase(identifier)).orElse(null);
+        User user = users.findForLogin(identifier, identifier.contains("@")).orElse(null);
         String hash = user == null || user.getPasswordHash() == null ? dummyHash : user.getPasswordHash();
         boolean matches = passwordMatches(request.password(), hash);
         if (user == null || user.getPasswordHash() == null || !matches || user.getStatus() != UserStatus.ACTIVE) {
@@ -132,16 +131,38 @@ public class AuthService {
     @Transactional
     public AuthDtos.Profile changeRole(Jwt jwt, long id, Role role) {
         requireAdmin(jwt);
-        User user = users.findForUpdate(id).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản."));
+        User user = accountForUpdate(id);
         if (user.getRole() == role) return profile(user);
         if (user.getRole() == Role.ADMIN || role == Role.ADMIN) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ có thể đổi quyền giữa CLIENT và STAFF.");
         }
         user.changeRole(role);
+        revokeAccountSessions(id);
+        return profile(user);
+    }
+
+    @Transactional
+    public AuthDtos.Profile changeStatus(Jwt jwt, long id, UserStatus status) {
+        requireAdmin(jwt);
+        User user = accountForUpdate(id);
+        if (user.getRole() == Role.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ có thể khóa hoặc mở khóa tài khoản khách hàng và nhân viên.");
+        }
+        if (user.getStatus() != status) {
+            user.changeStatus(status);
+            revokeAccountSessions(id);
+        }
+        return profile(user);
+    }
+
+    private User accountForUpdate(long id) {
+        return users.findForUpdate(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản."));
+    }
+
+    private void revokeAccountSessions(long id) {
         db.sql("UPDATE auth_refresh_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL")
                 .param(id).update();
-        return profile(user);
     }
 
     public void requirePassword(User user, String password) {

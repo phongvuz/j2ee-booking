@@ -78,7 +78,7 @@ public class GoogleAccountService {
         return tokens.issue(activeUser(pending.userId()), UUID.randomUUID());
     }
     private User activeUser(long id) {
-        User user = users.findById(id).orElseThrow(AuthService::badCredentials);
+        User user = users.findForUpdate(id).orElseThrow(AuthService::badCredentials);
         if (user.getStatus() != UserStatus.ACTIVE) throw conflict("account_unavailable");
         return user;
     }

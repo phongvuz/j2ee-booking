@@ -24,6 +24,7 @@ public final class AuthDtos {
     }
     public record Login(@NotBlank @Size(max = 254) String username, @NotBlank @Size(max = 72) String password) {}
     public record RoleChange(@NotNull Role role) {}
+    public record StatusChange(@NotNull UserStatus status) {}
     public record AccountPage(List<Profile> content, int page, int size, long totalElements, int totalPages) {}
     public record Refresh(@NotBlank @Size(max = 128) String refreshToken) {}
     public record Exchange(@NotBlank @Size(max = 128) String code,

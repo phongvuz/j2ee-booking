@@ -8,7 +8,7 @@ async function runAuthScenarios({ request, base, sql, google, frontendCallback =
   }, 201, '');
   console.log('Auth: register/login, BCrypt, claims, JWKS, ADMIN/CLIENT');
   const alice = await register('alice', 'alice@example.test', { role: 'ADMIN', status: 'ACTIVE' });
-  const bob = await register('bob', 'bob@example.test');
+  let bob = await register('bob', 'bob@example.test');
   assert.equal(alice.user.role, 'CLIENT');
   assert.equal(alice.user.emailVerified, false);
   assert.equal(alice.user.passwordHash, undefined);
@@ -59,11 +59,21 @@ async function runAuthScenarios({ request, base, sql, google, frontendCallback =
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: concurrent.refreshToken }),
   }).then(r => r.status)));
   assert.deepEqual(statuses.sort(), [200, 401]);
-  await sql(`UPDATE users SET status = 'BLOCKED' WHERE id = ${bob.user.id}`);
+  const bobStatus = `/api/admin/users/${bob.user.id}/status`;
+  const secondBobSession = await request('auth', 'POST', '/api/auth/login', { username: 'bob', password }, 200, '');
+  const adminProfile = await request('auth', 'GET', '/api/auth/me');
+  await request('auth', 'PATCH', bobStatus, { status: 'BLOCKED' }, 403, alice.accessToken);
+  await request('auth', 'PATCH', `/api/admin/users/${adminProfile.id}/status`, { status: 'BLOCKED' }, 403);
+  await request('auth', 'PATCH', bobStatus, { status: 'INVALID' }, 400);
+  assert.equal((await request('auth', 'PATCH', bobStatus, { status: 'BLOCKED' })).status, 'BLOCKED');
+  assert.equal((await request('auth', 'PATCH', bobStatus, { status: 'BLOCKED' })).status, 'BLOCKED');
   await request('auth', 'POST', '/api/auth/login', { username: 'bob', password }, 401, '');
   await request('auth', 'GET', '/api/auth/me', undefined, 401, bob.accessToken);
   await request('auth', 'POST', '/api/auth/refresh', { refreshToken: bob.refreshToken }, 401, '');
-  await sql(`UPDATE users SET status = 'ACTIVE' WHERE id = ${bob.user.id}`);
+  assert.equal((await request('auth', 'PATCH', bobStatus, { status: 'ACTIVE' })).status, 'ACTIVE');
+  await request('auth', 'GET', '/api/auth/me', undefined, 401, secondBobSession.accessToken);
+  await request('auth', 'POST', '/api/auth/refresh', { refreshToken: secondBobSession.refreshToken }, 401, '');
+  bob = await request('auth', 'POST', '/api/auth/login', { username: 'bob', password }, 200, '');
 
   // Thực hiện đủ redirect qua Spring và OIDC provider giả, giữ cookie riêng mỗi phiên.
   async function oauth(profile, { linkUrl, badState = false } = {}) {
@@ -108,6 +118,10 @@ async function runAuthScenarios({ request, base, sql, google, frontendCallback =
   assert.equal(googleUser.user.emailVerified, true);
   assert.equal(await sql(`SELECT password_hash IS NULL FROM users WHERE id=${googleUser.user.id}`), 't');
   await exchange(first, 401);
+  const googleStatus = `/api/admin/users/${googleUser.user.id}/status`;
+  await request('auth', 'PATCH', googleStatus, { status: 'BLOCKED' });
+  assert.equal((await oauth(googleProfile)).error, 'account_unavailable');
+  await request('auth', 'PATCH', googleStatus, { status: 'ACTIVE' });
   const changedEmail = await exchange(await oauth({ ...googleProfile, email: 'changed-google@example.test' }));
   assert.equal(changedEmail.user.id, googleUser.user.id);
   const expired = await oauth({ ...googleProfile });

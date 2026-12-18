@@ -26,4 +26,10 @@ public class AdminAccountController {
             @Valid @RequestBody AuthDtos.RoleChange request) {
         return auth.changeRole(jwt, id, request.role());
     }
+
+    @PatchMapping("/{id}/status")
+    public AuthDtos.Profile changeStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+            @Valid @RequestBody AuthDtos.StatusChange request) {
+        return auth.changeStatus(jwt, id, request.status());
+    }
 }

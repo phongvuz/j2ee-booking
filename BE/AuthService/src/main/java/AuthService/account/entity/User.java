@@ -43,6 +43,10 @@ public class User {
         this.role = role;
         invalidateTokens();
     }
+    public void changeStatus(UserStatus status) {
+        this.status = status;
+        invalidateTokens();
+    }
     public Long getId() { return id; }
     public String getUsername() { return username; }
     public String getEmail() { return email; }

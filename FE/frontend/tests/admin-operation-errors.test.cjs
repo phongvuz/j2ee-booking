@@ -15,6 +15,7 @@ test("admin operations report Vietnamese errors for invalid input and preserve b
     ["counter-create", { tripId: "0" }, "ID chuyến phải là số nguyên dương"],
     ["update-order", { customerName: "Khách thử", customerPhone: "abc" }, "Số điện thoại phải bắt đầu"],
     ["role", { role: "ADMIN" }, "Vui lòng chọn quyền Khách hàng hoặc Nhân viên bán vé."],
+    ["account-status", { status: "UNKNOWN" }, "Trạng thái tài khoản không hợp lệ."],
     ["refund-review", {}, "Cần xác nhận tiền đã hoàn."],
   ]) {
     const response = await submit(operation, fields);
@@ -25,6 +26,35 @@ test("admin operations report Vietnamese errors for invalid input and preserve b
   const response = await submit("update-order", { customerName: "Khách thử", customerPhone: "0900000000" });
   assert.equal(response.status, 409);
   assert.equal((await response.json()).message, conflict);
+});
+
+test("only same-origin admin operations forward account status changes to AuthService", async ({ mock }) => {
+  const apiClient = load("lib/api-client.ts");
+  let role = "STAFF";
+  const { POST } = load("app/api/operations/route.ts", {
+    "@/lib/api-client": apiClient,
+    "@/lib/session": { apiSession: async (roles) => {
+      if (!roles.includes(role)) throw new apiClient.ApiError("Cần quyền ADMIN.", 403);
+      return { token: "admin-test" };
+    } },
+  });
+  const changes = [];
+  mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url.pathname, "/api/admin/users/4/status");
+    assert.equal(options.method, "PATCH");
+    assert.equal(options.headers.get("authorization"), "Bearer admin-test");
+    changes.push(JSON.parse(options.body).status);
+    return Response.json({ id: 4 });
+  });
+  const submit = (status, headers) => POST(new Request("http://localhost:3000/api/operations", {
+    method: "POST", headers, body: JSON.stringify({ operation: "account-status", ids: [4], fields: { status } }),
+  }));
+  assert.equal((await submit("BLOCKED")).status, 403);
+  role = "ADMIN";
+  assert.equal((await submit("BLOCKED", { origin: "http://other.test" })).status, 403);
+  assert.equal((await submit("BLOCKED")).status, 200);
+  assert.equal((await submit("ACTIVE")).status, 200);
+  assert.deepEqual(changes, ["BLOCKED", "ACTIVE"]);
 });
 
 test("counter sales use existing trip IDs and the same seat codes as online sales", async ({ mock }) => {

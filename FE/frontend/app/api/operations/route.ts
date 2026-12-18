@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api-client";
+import { isSameOriginRequest } from "@/lib/request-origin";
 import { apiSession } from "@/lib/session";
 import { spring, springError, type Service } from "@/lib/spring";
 
@@ -16,7 +17,10 @@ const core = "/api/v1/orders";
 export async function POST(request: Request) {
   try {
     const { operation, ids = [], fields } = parse(requestSchema, await request.json().catch(() => null), "Dữ liệu thao tác không đúng định dạng.");
-    const { token } = await apiSession(operation === "role" ? ["ADMIN"] : ["ADMIN", "STAFF"]);
+    if (operation === "account-status" && !isSameOriginRequest(request)) {
+      throw new ApiError("Nguồn yêu cầu không hợp lệ.", 403);
+    }
+    const { token } = await apiSession(operation === "role" || operation === "account-status" ? ["ADMIN"] : ["ADMIN", "STAFF"]);
     const [order, ticket, cancellation] = ids.map(String);
     const id = (value: string | undefined) => {
       if (!value || !numberId.test(value)) throw new ApiError("Mã bản ghi không hợp lệ.", 400);
@@ -35,6 +39,12 @@ export async function POST(request: Request) {
         path = `/api/admin/users/${id(order)}/role`;
         verb = "PATCH";
         data = { role: parse(z.enum(["CLIENT", "STAFF"]), fields.role, "Vui lòng chọn quyền Khách hàng hoặc Nhân viên bán vé.") };
+        break;
+      case "account-status":
+        service = "auth";
+        path = `/api/admin/users/${id(order)}/status`;
+        verb = "PATCH";
+        data = { status: parse(z.enum(["ACTIVE", "BLOCKED"]), fields.status, "Trạng thái tài khoản không hợp lệ.") };
         break;
       case "counter-create":
         path = `${core}/counter`;

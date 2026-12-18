@@ -15,7 +15,6 @@ const { token } = require('./local-auth.cjs');
 const { testDatabases } = require('./service-databases.cjs');
 const { createGoogleFixture } = require('./google-fixture.cjs');
 const { runAuthScenarios } = require('./auth-scenarios.cjs');
-const { runWebScenarios } = require('./web-scenarios.cjs');
 const { waitForDiscovery, runDiscoveryScenarios } = require('./discovery-scenarios.cjs');
 
 const root = resolve(__dirname, '../..');
@@ -88,7 +87,7 @@ async function main() {
     AUTH_GOOGLE_USER_INFO_URI: `${google.origin}/userinfo`,
     AUTH_ADMIN_USERNAME: 'integration-admin', AUTH_ADMIN_PASSWORD: 'Integration-admin-1234', AUTH_ADMIN_EMAIL: 'admin@example.test' };
   if (!process.argv.includes('--no-build')) {
-    for (const service of [...(eurekaEnabled ? ['EurekaServer'] : []), 'AuthService', 'TripService', 'booking-service', 'employee-service']) {
+    for (const service of [...(eurekaEnabled ? ['EurekaServer'] : []), 'AuthService', 'TripService', 'BookingService', 'EmployeeService']) {
       console.log(`Build/test ${service}`);
       const log = openSync(join(work, `${service}-build.log`), 'w');
       const command = process.platform === 'win32' ? 'cmd.exe' : 'mvn';
@@ -102,8 +101,9 @@ async function main() {
   }
   async function start(service, name, extra = {}) {
     const log = openSync(join(work, `${service}.log`), 'w');
+    const artifact = { BookingService: 'booking', EmployeeService: 'employee-service' }[service] ?? service;
     const child = spawn('java', ['-Xmx256m', '-XX:ActiveProcessorCount=2', '-XX:TieredStopAtLevel=1', '-jar',
-      join(root, 'BE', service, 'target', service === 'booking-service' ? 'booking-0.0.1-SNAPSHOT.jar' : `${service}-0.0.1-SNAPSHOT.jar`)],
+      join(root, 'BE', service, 'target', `${artifact}-0.0.1-SNAPSHOT.jar`)],
       { windowsHide: true, env: { ...env, ...databases.env(name), TRIP_INTERNAL_URL: base('trips'),
         BOOKING_INTERNAL_URL: base('booking'), EMPLOYEE_INTERNAL_URL: base('employees'), AUTH_INTERNAL_URL: base('auth'), SERVER_PORT: String(ports[name]), ...extra }, stdio: ['ignore', log, log] });
     children.push(child);
@@ -137,10 +137,10 @@ async function main() {
     if (attempt === 29) throw new Error('AuthService bootstrap did not become ready');
     await sleep(250);
   }
-  await start('booking-service', 'booking', webEnabled ? { VNPAY_TMN_CODE: 'TESTSHOP', VNPAY_HASH_SECRET: vnpaySecret,
+  await start('BookingService', 'booking', webEnabled ? { VNPAY_TMN_CODE: 'TESTSHOP', VNPAY_HASH_SECRET: vnpaySecret,
     VNPAY_RETURN_URL: base('web') + '/success', VNPAY_PAYMENT_URL: 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html', BOOKING_MAIL_ENABLED: 'false' } : {});
   await start('TripService', 'trips');
-  await start('employee-service', 'employees', {
+  await start('EmployeeService', 'employees', {
     DASHBOARD_ORDERS_STATS_URL: eurekaEnabled ? '' : `${base('booking')}/api/v1/orders/stats`,
     DASHBOARD_BUSES_STATS_URL: eurekaEnabled ? '' : `${base('trips')}/api/buses/stats`,
   });
@@ -167,8 +167,10 @@ async function main() {
   const day = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
   const trip = await request('trips', 'POST', '/api/trips', { tripCode: 'AUTH-TRIP', busId: bus.id, driverId: driver.id,
     departure: 'SGN', destination: 'DLT', departureDate: day, departureTime: '08:00', endsAt: `${day}T10:00:00+07:00`, price: 300000, status: 'OPEN' }, 201);
-  if (webEnabled) await runWebScenarios({ request, base, google, vnpaySecret, trip, adminPassword: env.AUTH_ADMIN_PASSWORD,
-    bob: accounts.bob.user.id });
+  if (webEnabled) {
+    const { runWebScenarios } = require('./web-scenarios.cjs');
+    await runWebScenarios({ request, base, google, vnpaySecret, trip, adminPassword: env.AUTH_ADMIN_PASSWORD, bob: accounts.bob.user.id });
+  }
   const owner = randomUUID();
   await request('trips', 'PUT', `/api/trips/${trip.id}/holds/1A1`, { ownerToken: owner });
   const order = await request('booking', 'POST', '/api/v1/customer/orders', { tripId: trip.id,
